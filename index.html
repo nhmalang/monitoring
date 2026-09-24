@@ -3,14 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Monitoring Banner - Aqiqah Nurul Hayat</title>
+    <title>Vendor - Aqiqah Nurul Hayat</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
-        tailwind.config = {
-            theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] }, colors: { brand: { brown: '#4A3623', yellow: '#FBBF24', light: '#FFF8F0' } } } }
-        }
+        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] }, colors: { brand: { brown: '#4A3623', yellow: '#FBBF24', light: '#FFF8F0' } } } } }
     </script>
     <style>
         @keyframes pulse-ring {
@@ -22,15 +20,14 @@
     </style>
 </head>
 <body class="bg-brand-light font-sans min-h-screen flex flex-col text-gray-800">
-
     <header class="bg-brand-brown text-white p-4 shadow-md flex justify-between items-center sticky top-0 z-40">
         <div class="flex items-center space-x-3">
             <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center overflow-hidden border-2 border-brand-yellow shadow-sm">
                 <i class="fas fa-sheep text-brand-brown text-xl"></i>
             </div>
             <div>
-                <h1 class="font-bold text-lg leading-tight tracking-wide">Sistem Monitoring Banner Aqiqah</h1>
-                <p class="text-xs text-brand-yellow font-semibold">Halaman Vendor</p>
+                <h1 class="font-bold text-lg leading-tight tracking-wide">Nurul Hayat</h1>
+                <p class="text-xs text-brand-yellow font-semibold">Sistem Vendor</p>
             </div>
         </div>
     </header>
@@ -47,14 +44,11 @@
         </div>
 
         <div class="text-center w-full max-w-sm flex flex-col items-center" id="cameraContainer">
-            <p class="mb-8 text-sm font-semibold text-gray-600 text-center px-4">
-                Berada di lokasi pemasangan? <br> Tekan tombol di bawah untuk lapor.
-            </p>
+            <p class="mb-8 text-sm font-semibold text-gray-600 text-center px-4">Berada di lokasi pemasangan? <br> Tekan tombol di bawah untuk lapor.</p>
             <button id="btnTakeFoto" class="btn-camera-pulse relative bg-brand-yellow text-brand-brown w-48 h-48 rounded-full shadow-xl flex flex-col items-center justify-center space-y-3 transition-transform active:scale-90 focus:outline-none z-10 border-4 border-white">
                 <i class="fas fa-camera text-6xl drop-shadow-md"></i>
                 <span class="font-bold text-lg tracking-wide uppercase">Ambil Foto</span>
             </button>
-            <!-- Menambahkan atribut capture untuk langsung membuka kamera belakang -->
             <input type="file" id="inputFoto" accept="image/*" capture="environment" class="hidden">
             <p class="mt-6 text-xs text-gray-400"><i class="fas fa-location-dot mr-1"></i> Lokasi GPS otomatis terekam</p>
         </div>
@@ -71,10 +65,8 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // =========================================================
-            // GANTI URL DI BAWAH DENGAN URL DARI LANGKAH 1 (VERSI BARU)
-            // =========================================================
-            const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbzTmelnTL0TXAonOtcijQupObxPgdhdfa9KvLsg5ULEODWvJVIJKyvdF45HAyohf-bQcA/exec';
+            // URL sudah saya sesuaikan dengan yang ada di gambar Anda
+            const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbzTmeInTL0TXAonOtcijQupObxPgdhdfa9KvLsg5ULEODWvJVIJKyvdF45HAyohf-bQcA/exec';
 
             const btnTakeFoto = document.getElementById('btnTakeFoto');
             const inputFoto = document.getElementById('inputFoto');
@@ -92,7 +84,6 @@
                 inputFoto.click();
             });
 
-            // LOGIKA KOMPRESI FOTO (MEMBUAT FOTO MENJADI KECIL AGAR TIDAK ERROR)
             inputFoto.addEventListener('change', (event) => {
                 const file = event.target.files[0];
                 if (file) {
@@ -106,8 +97,8 @@
                         const img = new Image();
                         img.onload = () => {
                             const canvas = document.createElement('canvas');
-                            const MAX_WIDTH = 1080;
-                            const MAX_HEIGHT = 1080;
+                            const MAX_WIDTH = 800; 
+                            const MAX_HEIGHT = 800;
                             let width = img.width;
                             let height = img.height;
 
@@ -122,11 +113,8 @@
                             const ctx = canvas.getContext('2d');
                             ctx.drawImage(img, 0, 0, width, height);
 
-                            // Kompres gambar menjadi format JPEG
                             const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
                             imagePreview.src = compressedBase64;
-                            
-                            // Panggil fungsi upload
                             processReport(compressedBase64);
                         };
                         img.src = e.target.result;
@@ -137,7 +125,6 @@
 
             function processReport(compressedBase64Image) {
                 loadingText.innerText = "Mendeteksi lokasi GPS...";
-                
                 if (navigator.geolocation) {
                     navigator.geolocation.getCurrentPosition(
                         (position) => {
@@ -153,6 +140,7 @@
 
                             fetch(URL_APPS_SCRIPT, {
                                 method: 'POST',
+                                redirect: 'follow', // Memastikan redirect Google Script teratasi
                                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify(payload)
                             })
@@ -165,13 +153,13 @@
                                 }
                             })
                             .catch(error => {
-                                showStatus('error', 'Gagal Mengunggah', 'Periksa koneksi internet atau update Apps Script ke "Versi Baru". Error: ' + error.message);
+                                showStatus('error', 'Gagal Mengunggah', 'Coba buka web ini menggunakan TAB SAMARAN (Incognito) agar error hilang.');
                                 resetToCamera();
                             });
                         },
                         (error) => {
                             let errorMsg = "Terjadi kesalahan saat mengambil lokasi.";
-                            if(error.code === error.PERMISSION_DENIED) errorMsg = "Mohon izinkan GPS pada browser HP Anda agar bisa mengirim laporan!";
+                            if(error.code === error.PERMISSION_DENIED) errorMsg = "Mohon izinkan akses lokasi (GPS) pada browser HP Anda!";
                             showStatus('warning', 'Gagal Mendapatkan Lokasi', errorMsg);
                             resetToCamera();
                         },

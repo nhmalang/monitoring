@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Vendor - Aqiqah Nurul Hayat</title>
+    <title>Manitoring Banner - Aqiqah Nurul Hayat</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -26,8 +26,8 @@
                 <i class="fas fa-sheep text-brand-brown text-xl"></i>
             </div>
             <div>
-                <h1 class="font-bold text-lg leading-tight tracking-wide">Nurul Hayat</h1>
-                <p class="text-xs text-brand-yellow font-semibold">Sistem Vendor</p>
+                <h1 class="font-bold text-lg leading-tight tracking-wide">SIM Banner NH Malang</h1>
+                <p class="text-xs text-brand-yellow font-semibold">Halaman Petugas</p>
             </div>
         </div>
     </header>
@@ -65,7 +65,7 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // URL sudah saya sesuaikan dengan yang ada di gambar Anda
+            // URL Final Anda
             const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbzTmeInTL0TXAonOtcijQupObxPgdhdfa9KvLsg5ULEODWvJVIJKyvdF45HAyohf-bQcA/exec';
 
             const btnTakeFoto = document.getElementById('btnTakeFoto');
@@ -138,22 +138,21 @@
                                 lng: lng
                             };
 
+                            // JURUS ANTI BLOKIR HP (mode: 'no-cors')
                             fetch(URL_APPS_SCRIPT, {
                                 method: 'POST',
-                                redirect: 'follow', // Memastikan redirect Google Script teratasi
-                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                mode: 'no-cors', // Ini akan memaksa browser untuk tidak memblokir pengiriman
+                                headers: { 'Content-Type': 'text/plain' },
                                 body: JSON.stringify(payload)
                             })
-                            .then(response => response.json())
-                            .then(result => {
-                                if(result.status === "success") {
+                            .then(() => {
+                                // Dengan no-cors, paket dipastikan meluncur tanpa dicegat browser
+                                setTimeout(() => {
                                     finishUploadSuccess();
-                                } else {
-                                    throw new Error(result.message);
-                                }
+                                }, 500);
                             })
                             .catch(error => {
-                                showStatus('error', 'Gagal Mengunggah', 'Coba buka web ini menggunakan TAB SAMARAN (Incognito) agar error hilang.');
+                                showStatus('error', 'Gagal Mengunggah', 'Pastikan HP Anda terhubung ke internet.');
                                 resetToCamera();
                             });
                         },

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Manitoring Banner - Aqiqah Nurul Hayat</title>
+    <title>Aqiqah Nurul Hayat - Monitoring</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -20,19 +20,24 @@
     </style>
 </head>
 <body class="bg-brand-light font-sans min-h-screen flex flex-col text-gray-800">
+    
+    <!-- HEADER -->
     <header class="bg-brand-brown text-white p-4 shadow-md flex justify-between items-center sticky top-0 z-40">
         <div class="flex items-center space-x-3">
             <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center overflow-hidden border-2 border-brand-yellow shadow-sm">
                 <i class="fas fa-sheep text-brand-brown text-xl"></i>
             </div>
             <div>
-                <h1 class="font-bold text-lg leading-tight tracking-wide">SIM Banner NH Malang</h1>
-                <p class="text-xs text-brand-yellow font-semibold">Halaman Petugas</p>
+                <h1 class="font-bold text-lg leading-tight tracking-wide">Nurul Hayat</h1>
+                <p id="headerSubtitle" class="text-xs text-brand-yellow font-semibold">Sistem Vendor</p>
             </div>
         </div>
+        <button id="btnMenu" class="text-2xl text-brand-yellow focus:outline-none p-2 active:scale-95 transition-transform"><i class="fas fa-bars"></i></button>
     </header>
 
-    <main class="flex-grow flex flex-col items-center justify-center p-6 relative">
+    <main class="flex-grow flex flex-col items-center justify-center p-6 relative w-full">
+        
+        <!-- NOTIFIKASI ALERT -->
         <div id="statusAlert" class="hidden w-full max-w-md mb-6 p-4 rounded-lg shadow-sm border-l-4 transition-all duration-300">
             <div class="flex items-center space-x-3">
                 <i id="statusIcon" class="fas fa-info-circle text-2xl"></i>
@@ -43,42 +48,196 @@
             </div>
         </div>
 
-        <div class="text-center w-full max-w-sm flex flex-col items-center" id="cameraContainer">
-            <p class="mb-8 text-sm font-semibold text-gray-600 text-center px-4">Berada di lokasi pemasangan? <br> Tekan tombol di bawah untuk lapor.</p>
-            <button id="btnTakeFoto" class="btn-camera-pulse relative bg-brand-yellow text-brand-brown w-48 h-48 rounded-full shadow-xl flex flex-col items-center justify-center space-y-3 transition-transform active:scale-90 focus:outline-none z-10 border-4 border-white">
-                <i class="fas fa-camera text-6xl drop-shadow-md"></i>
-                <span class="font-bold text-lg tracking-wide uppercase">Ambil Foto</span>
-            </button>
-            <input type="file" id="inputFoto" accept="image/*" capture="environment" class="hidden">
-            <p class="mt-6 text-xs text-gray-400"><i class="fas fa-location-dot mr-1"></i> Lokasi GPS otomatis terekam</p>
+        <!-- ========================================== -->
+        <!-- 1. HALAMAN VENDOR (UPLOAD FOTO)            -->
+        <!-- ========================================== -->
+        <div id="vendorView" class="w-full flex flex-col items-center">
+            <div class="text-center w-full max-w-sm flex flex-col items-center" id="cameraContainer">
+                <p class="mb-8 text-sm font-semibold text-gray-600 text-center px-4">Berada di lokasi pemasangan? <br> Tekan tombol di bawah untuk lapor.</p>
+                <button id="btnTakeFoto" class="btn-camera-pulse relative bg-brand-yellow text-brand-brown w-48 h-48 rounded-full shadow-xl flex flex-col items-center justify-center space-y-3 transition-transform active:scale-90 focus:outline-none z-10 border-4 border-white">
+                    <i class="fas fa-camera text-6xl drop-shadow-md"></i>
+                    <span class="font-bold text-lg tracking-wide uppercase">Ambil Foto</span>
+                </button>
+                <input type="file" id="inputFoto" accept="image/*" capture="environment" class="hidden">
+                <p class="mt-6 text-xs text-gray-400"><i class="fas fa-location-dot mr-1"></i> Lokasi GPS otomatis terekam</p>
+            </div>
+
+            <div id="loadingContainer" class="hidden flex-col items-center justify-center w-full max-w-sm text-center">
+                <div class="w-40 h-40 rounded-xl overflow-hidden mb-6 shadow-md border-4 border-white bg-gray-200">
+                    <img id="imagePreview" src="" alt="Preview" class="w-full h-full object-cover">
+                </div>
+                <i class="fas fa-circle-notch fa-spin text-4xl text-brand-yellow mb-4"></i>
+                <h2 class="font-bold text-lg text-brand-brown">Memproses Laporan...</h2>
+                <p class="text-xs text-gray-500 mt-2" id="loadingText">Mendeteksi file...</p>
+            </div>
         </div>
 
-        <div id="loadingContainer" class="hidden flex-col items-center justify-center w-full max-w-sm text-center">
-            <div class="w-40 h-40 rounded-xl overflow-hidden mb-6 shadow-md border-4 border-white bg-gray-200">
-                <img id="imagePreview" src="" alt="Preview" class="w-full h-full object-cover">
+        <!-- ========================================== -->
+        <!-- 2. HALAMAN ADMIN (DASHBOARD)               -->
+        <!-- ========================================== -->
+        <div id="adminView" class="hidden w-full flex-col items-center max-w-md">
+            <div class="bg-white p-6 rounded-xl shadow-md w-full border-t-4 border-brand-brown relative overflow-hidden">
+                <div class="absolute top-0 right-0 bg-brand-yellow text-brand-brown text-[10px] font-bold px-3 py-1 rounded-bl-lg">ADMIN MODE</div>
+                <h2 class="text-xl font-bold text-gray-800 mb-2 mt-2">Dashboard Pimpinan</h2>
+                <p class="text-sm text-gray-600 mb-6 pb-4 border-b border-gray-100">Selamat datang. Anda dapat memantau hasil kerja vendor secara real-time melalui tautan di bawah ini.</p>
+                
+                <!-- Link ke Spreadsheet Anda -->
+                <a href="https://docs.google.com/spreadsheets/d/1AdmBqVpbLzprmDjm0FHgCUSwjTv-uKU7f2qsg8DqyLU/edit" target="_blank" class="flex items-center justify-between p-4 mb-3 bg-green-50 border border-green-200 rounded-lg hover:bg-green-100 transition shadow-sm group">
+                    <div class="flex items-center text-green-700">
+                        <div class="w-10 h-10 bg-green-100 rounded flex items-center justify-center mr-3 group-hover:bg-white transition">
+                            <i class="fas fa-file-excel text-xl"></i>
+                        </div>
+                        <div>
+                            <span class="block font-bold text-sm">Buka Database Data</span>
+                            <span class="block text-[10px] opacity-80 mt-0.5">Lihat tabel lokasi dan waktu</span>
+                        </div>
+                    </div>
+                    <i class="fas fa-chevron-right text-green-600"></i>
+                </a>
+
+                <!-- Link ke Folder Drive Anda -->
+                <a href="https://drive.google.com/drive/folders/1Ee4Xq0URoe1PyWOD_QCQu7HAWNtHvnGY" target="_blank" class="flex items-center justify-between p-4 mb-6 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition shadow-sm group">
+                    <div class="flex items-center text-blue-700">
+                        <div class="w-10 h-10 bg-blue-100 rounded flex items-center justify-center mr-3 group-hover:bg-white transition">
+                            <i class="fas fa-folder-open text-xl"></i>
+                        </div>
+                        <div>
+                            <span class="block font-bold text-sm">Buka Folder Foto</span>
+                            <span class="block text-[10px] opacity-80 mt-0.5">Lihat bukti foto banner</span>
+                        </div>
+                    </div>
+                    <i class="fas fa-chevron-right text-blue-600"></i>
+                </a>
+
+                <button id="btnLogout" class="w-full py-3 bg-gray-100 text-gray-600 rounded-lg font-bold text-sm hover:bg-red-50 hover:text-red-600 transition flex items-center justify-center space-x-2">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Keluar dari Admin</span>
+                </button>
             </div>
-            <i class="fas fa-circle-notch fa-spin text-4xl text-brand-yellow mb-4"></i>
-            <h2 class="font-bold text-lg text-brand-brown">Memproses Laporan...</h2>
-            <p class="text-xs text-gray-500 mt-2" id="loadingText">Mendeteksi file...</p>
         </div>
     </main>
 
+    <!-- ========================================== -->
+    <!-- SIDEBAR MENU BURGER & FORM LOGIN ADMIN     -->
+    <!-- ========================================== -->
+    <div id="adminMenuOverlay" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden opacity-0 transition-opacity duration-300">
+        <div class="absolute top-0 right-0 w-72 h-full bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col" id="adminSidebar">
+            <div class="bg-brand-brown p-4 flex justify-between items-center text-white">
+                <span class="font-bold text-sm tracking-wide">Menu Sistem</span>
+                <button id="btnCloseMenu" class="text-white text-xl p-1 hover:text-brand-yellow transition"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 flex-grow">
+                <div class="flex items-center space-x-2 mb-4 border-b border-gray-200 pb-3">
+                    <i class="fas fa-lock text-brand-brown"></i>
+                    <h3 class="font-bold text-gray-800">Login Pimpinan</h3>
+                </div>
+                
+                <!-- Pesan Error Login -->
+                <div id="loginError" class="hidden bg-red-50 text-red-600 text-xs p-2 rounded mb-4 border border-red-200 text-center font-semibold">
+                    Username atau Password salah!
+                </div>
+
+                <form id="loginForm" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Username</label>
+                        <input type="text" id="adminUser" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-brand-yellow focus:border-brand-yellow transition bg-gray-50" placeholder="Masukkan username">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Password</label>
+                        <input type="password" id="adminPass" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-brand-yellow focus:border-brand-yellow transition bg-gray-50" placeholder="••••••••">
+                    </div>
+                    <button type="button" id="btnLogin" class="w-full bg-brand-brown text-white font-bold py-3 rounded-lg text-sm shadow-md hover:bg-opacity-90 active:scale-95 transition mt-2">
+                        Masuk Dashboard
+                    </button>
+                </form>
+                <p class="text-[10px] text-center text-gray-400 mt-6"><i class="fas fa-shield-alt mr-1"></i>Hanya untuk internal Nurul Hayat</p>
+            </div>
+        </div>
+    </div>
+
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // URL Final Anda
-            const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbzTmeInTL0TXAonOtcijQupObxPgdhdfa9KvLsg5ULEODWvJVIJKyvdF45HAyohf-bQcA/exec';
+            // URL TERBARU ANDA
+            const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbzOkhCqL7Ms4ObZlVuPJsUcZsanI4kB8hxvNJ7TtkdUxsHI2v4YD32TbQzQflevja7B0Q/exec';
 
+            // Kredensial Login
+            const VALID_USER = 'kacab';
+            const VALID_PASS = 'nhmlg26';
+
+            // Elemen Utama
+            const headerSubtitle = document.getElementById('headerSubtitle');
+            const vendorView = document.getElementById('vendorView');
+            const adminView = document.getElementById('adminView');
+            
+            // Elemen Vendor
             const btnTakeFoto = document.getElementById('btnTakeFoto');
             const inputFoto = document.getElementById('inputFoto');
             const cameraContainer = document.getElementById('cameraContainer');
             const loadingContainer = document.getElementById('loadingContainer');
             const loadingText = document.getElementById('loadingText');
             const imagePreview = document.getElementById('imagePreview');
+            
+            // Elemen Notifikasi
             const statusAlert = document.getElementById('statusAlert');
             const statusIcon = document.getElementById('statusIcon');
             const statusTitle = document.getElementById('statusTitle');
             const statusMessage = document.getElementById('statusMessage');
 
+            // Elemen Sidebar & Login
+            const btnMenu = document.getElementById('btnMenu');
+            const btnCloseMenu = document.getElementById('btnCloseMenu');
+            const adminMenuOverlay = document.getElementById('adminMenuOverlay');
+            const adminSidebar = document.getElementById('adminSidebar');
+            const adminUser = document.getElementById('adminUser');
+            const adminPass = document.getElementById('adminPass');
+            const btnLogin = document.getElementById('btnLogin');
+            const loginError = document.getElementById('loginError');
+            const btnLogout = document.getElementById('btnLogout');
+
+            // ==========================================
+            // LOGIKA LOGIN ADMIN
+            // ==========================================
+            btnLogin.addEventListener('click', () => {
+                if(adminUser.value === VALID_USER && adminPass.value === VALID_PASS) {
+                    // Berhasil Login
+                    loginError.classList.add('hidden');
+                    toggleSidebar(false);
+                    
+                    // Bersihkan form
+                    adminUser.value = '';
+                    adminPass.value = '';
+                    
+                    // Tampilkan halaman Admin
+                    vendorView.classList.add('hidden');
+                    adminView.classList.remove('hidden');
+                    adminView.classList.add('flex');
+                    headerSubtitle.innerText = "Sistem Admin";
+                    headerSubtitle.classList.replace('text-brand-yellow', 'text-white');
+                    
+                    showStatus('success', 'Login Berhasil', 'Selamat datang di Dashboard Admin.');
+                } else {
+                    // Gagal Login
+                    loginError.classList.remove('hidden');
+                    adminPass.value = ''; // Kosongkan password
+                }
+            });
+
+            // Logika Logout
+            btnLogout.addEventListener('click', () => {
+                adminView.classList.add('hidden');
+                adminView.classList.remove('flex');
+                vendorView.classList.remove('hidden');
+                
+                headerSubtitle.innerText = "Sistem Vendor";
+                headerSubtitle.classList.replace('text-white', 'text-brand-yellow');
+                
+                showStatus('success', 'Logout Berhasil', 'Anda kembali ke mode Vendor.');
+            });
+
+
+            // ==========================================
+            // LOGIKA UPLOAD VENDOR
+            // ==========================================
             btnTakeFoto.addEventListener('click', () => {
                 statusAlert.classList.add('hidden');
                 inputFoto.click();
@@ -130,7 +289,7 @@
                         (position) => {
                             const lat = position.coords.latitude;
                             const lng = position.coords.longitude;
-                            loadingText.innerText = `GPS Terkunci. Mengirim data ke Spreadsheet...`;
+                            loadingText.innerText = `GPS Terkunci. Mengirim ke sistem...`;
                             
                             const payload = {
                                 image: compressedBase64Image,
@@ -138,21 +297,22 @@
                                 lng: lng
                             };
 
-                            // JURUS ANTI BLOKIR HP (mode: 'no-cors')
                             fetch(URL_APPS_SCRIPT, {
                                 method: 'POST',
-                                mode: 'no-cors', // Ini akan memaksa browser untuk tidak memblokir pengiriman
-                                headers: { 'Content-Type': 'text/plain' },
+                                redirect: 'follow',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify(payload)
                             })
-                            .then(() => {
-                                // Dengan no-cors, paket dipastikan meluncur tanpa dicegat browser
-                                setTimeout(() => {
+                            .then(response => response.json())
+                            .then(result => {
+                                if(result.status === "success") {
                                     finishUploadSuccess();
-                                }, 500);
+                                } else {
+                                    throw new Error(result.message);
+                                }
                             })
                             .catch(error => {
-                                showStatus('error', 'Gagal Mengunggah', 'Pastikan HP Anda terhubung ke internet.');
+                                showStatus('error', 'Gagal Mengunggah', 'Pastikan koneksi internet lancar. Error: ' + error.message);
                                 resetToCamera();
                             });
                         },
@@ -170,6 +330,9 @@
                 }
             }
 
+            // ==========================================
+            // FUNGSI UTILITAS UI
+            // ==========================================
             function finishUploadSuccess() {
                 showStatus('success', 'Laporan Berhasil!', 'Data banner, waktu, dan lokasi sudah masuk ke Spreadsheet Admin.');
                 resetToCamera();
@@ -195,6 +358,26 @@
                 loadingContainer.classList.remove('flex');
                 cameraContainer.classList.remove('hidden');
             }
+
+            // Animasi Buka/Tutup Sidebar
+            function toggleSidebar(show) {
+                if (show) {
+                    adminMenuOverlay.classList.remove('hidden');
+                    loginError.classList.add('hidden'); // Sembunyikan error lama saat dibuka
+                    setTimeout(() => {
+                        adminMenuOverlay.classList.remove('opacity-0');
+                        adminSidebar.classList.remove('translate-x-full');
+                    }, 10);
+                } else {
+                    adminMenuOverlay.classList.add('opacity-0');
+                    adminSidebar.classList.add('translate-x-full');
+                    setTimeout(() => { adminMenuOverlay.classList.add('hidden'); }, 300);
+                }
+            }
+            
+            btnMenu.addEventListener('click', () => toggleSidebar(true));
+            btnCloseMenu.addEventListener('click', () => toggleSidebar(false));
+            adminMenuOverlay.addEventListener('click', (e) => { if(e.target === adminMenuOverlay) toggleSidebar(false); });
         });
     </script>
 </body>

@@ -189,7 +189,7 @@
                 }
             });
 
-            // === 3. Proses Mendapatkan Lokasi GPS dan Mock Upload API ===
+            // === 3. Proses Mendapatkan Lokasi GPS dan Upload API ===
             function processReport() {
                 loadingText.innerText = "Mendeteksi lokasi GPS...";
                 
@@ -202,20 +202,41 @@
                             
                             loadingText.innerText = `Lokasi didapat (${lat.toFixed(4)}, ${lng.toFixed(4)}). Mengunggah foto ke server...`;
                             
-                            // Simulasi proses upload ke Google Apps Script / Vercel (Memakan waktu 2-3 detik)
-                            setTimeout(() => {
-                                finishUploadSuccess();
-                            }, 2500);
+                            // 1. Ambil data gambar base64 dari preview yang sudah dirender sebelumnya
+                            const base64Image = imagePreview.src;
                             
-                            /* 
-                                CATATAN UNTUK KODE PRODUKSI:
-                                Di sinilah kita melakukan fetch API (POST) mengirim file & koodinat
-                                const formData = new FormData();
-                                formData.append('foto', file);
-                                formData.append('lat', lat);
-                                formData.append('lng', lng);
-                                fetch('https://script.google.com/macros/s/AKfycbyfFc4bLMQEmmLgNCAbMpMMoWvQzHSe8aKYLBiTlustYtk4lspSSwp3c0LIXEEMjx1r5A/exec', { method: 'POST', body: formData })...
-                            */
+                            // 2. Siapkan data JSON untuk dikirim ke Apps Script
+                            const payload = {
+                                image: base64Image,
+                                lat: lat,
+                                lng: lng
+                            };
+
+                            // 3. Kirim ke URL Apps Script Anda
+                            const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfFc4bLMQEmmLgNCAbMpMMoWvQzHSe8aKYLBiTlustYtk4lspSSwp3c0LIXEEMjx1r5A/exec';
+
+                            // Gunakan fetch dengan metode POST
+                            fetch(SCRIPT_URL, {
+                                method: 'POST',
+                                // Gunakan text/plain untuk menghindari pemblokiran CORS yang ketat dari Google
+                                headers: {
+                                    'Content-Type': 'text/plain;charset=utf-8',
+                                },
+                                body: JSON.stringify(payload)
+                            })
+                            .then(response => response.json())
+                            .then(result => {
+                                if(result.status === "success") {
+                                    finishUploadSuccess();
+                                } else {
+                                    throw new Error(result.message);
+                                }
+                            })
+                            .catch(error => {
+                                console.error('Error:', error);
+                                showStatus('error', 'Gagal Mengunggah', 'Terjadi kesalahan jaringan atau server. Silakan coba lagi.');
+                                resetToCamera();
+                            });
                         },
                         (error) => {
                             // Penanganan Error jika GPS ditolak atau gagal

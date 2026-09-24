@@ -3,45 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Vendor - Aqiqah Nurul Hayat</title>
-    
-    <!-- Tailwind CSS untuk Styling Responsif dan Cepat -->
+    <title>Monitoring Banner - Aqiqah Nurul Hayat</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- FontAwesome untuk Ikon -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <!-- Google Fonts (Inter) -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-
     <script>
         tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            brown: '#4A3623', 
-                            yellow: '#FBBF24', 
-                            light: '#FFF8F0' 
-                        }
-                    }
-                }
-            }
+            theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] }, colors: { brand: { brown: '#4A3623', yellow: '#FBBF24', light: '#FFF8F0' } } } }
         }
     </script>
-
     <style>
         @keyframes pulse-ring {
             0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
             70% { transform: scale(1); box-shadow: 0 0 0 15px rgba(251, 191, 36, 0); }
             100% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
         }
-        .btn-camera-pulse {
-            animation: pulse-ring 2s infinite;
-        }
+        .btn-camera-pulse { animation: pulse-ring 2s infinite; }
     </style>
 </head>
 <body class="bg-brand-light font-sans min-h-screen flex flex-col text-gray-800">
@@ -56,15 +33,9 @@
                 <p class="text-xs text-brand-yellow font-semibold">Sistem Vendor</p>
             </div>
         </div>
-        
-        <button id="btnMenu" class="text-2xl text-brand-yellow focus:outline-none p-2 active:scale-95 transition-transform">
-            <i class="fas fa-bars"></i>
-        </button>
     </header>
 
     <main class="flex-grow flex flex-col items-center justify-center p-6 relative">
-        
-        <!-- Notifikasi -->
         <div id="statusAlert" class="hidden w-full max-w-md mb-6 p-4 rounded-lg shadow-sm border-l-4 transition-all duration-300">
             <div class="flex items-center space-x-3">
                 <i id="statusIcon" class="fas fa-info-circle text-2xl"></i>
@@ -75,106 +46,96 @@
             </div>
         </div>
 
-        <!-- Tombol Kamera -->
         <div class="text-center w-full max-w-sm flex flex-col items-center" id="cameraContainer">
             <p class="mb-8 text-sm font-semibold text-gray-600 text-center px-4">
                 Berada di lokasi pemasangan? <br> Tekan tombol di bawah untuk lapor.
             </p>
-
             <button id="btnTakeFoto" class="btn-camera-pulse relative bg-brand-yellow text-brand-brown w-48 h-48 rounded-full shadow-xl flex flex-col items-center justify-center space-y-3 transition-transform active:scale-90 focus:outline-none z-10 border-4 border-white">
                 <i class="fas fa-camera text-6xl drop-shadow-md"></i>
                 <span class="font-bold text-lg tracking-wide uppercase">Ambil Foto</span>
             </button>
-            
+            <!-- Menambahkan atribut capture untuk langsung membuka kamera belakang -->
             <input type="file" id="inputFoto" accept="image/*" capture="environment" class="hidden">
-            
-            <p class="mt-6 text-xs text-gray-400">
-                <i class="fas fa-location-dot mr-1"></i> Lokasi GPS otomatis terekam
-            </p>
+            <p class="mt-6 text-xs text-gray-400"><i class="fas fa-location-dot mr-1"></i> Lokasi GPS otomatis terekam</p>
         </div>
 
-        <!-- Loading State -->
         <div id="loadingContainer" class="hidden flex-col items-center justify-center w-full max-w-sm text-center">
-            <div class="w-40 h-40 rounded-xl overflow-hidden mb-6 shadow-md border-4 border-white">
+            <div class="w-40 h-40 rounded-xl overflow-hidden mb-6 shadow-md border-4 border-white bg-gray-200">
                 <img id="imagePreview" src="" alt="Preview" class="w-full h-full object-cover">
             </div>
-            
             <i class="fas fa-circle-notch fa-spin text-4xl text-brand-yellow mb-4"></i>
             <h2 class="font-bold text-lg text-brand-brown">Memproses Laporan...</h2>
-            <p class="text-xs text-gray-500 mt-2" id="loadingText">Mendapatkan lokasi GPS...</p>
+            <p class="text-xs text-gray-500 mt-2" id="loadingText">Mendeteksi file...</p>
         </div>
     </main>
 
-    <!-- Sidebar Admin -->
-    <div id="adminMenuOverlay" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden opacity-0 transition-opacity duration-300">
-        <div class="absolute top-0 right-0 w-64 h-full bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col" id="adminSidebar">
-            <div class="bg-brand-brown p-4 flex justify-between items-center text-white">
-                <span class="font-bold text-sm">Menu Sistem</span>
-                <button id="btnCloseMenu" class="text-white text-xl p-1"><i class="fas fa-times"></i></button>
-            </div>
-            
-            <div class="p-6 flex-grow">
-                <h3 class="font-bold text-gray-800 mb-4 border-b pb-2">Admin Akses</h3>
-                <form id="adminForm" class="space-y-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Username</label>
-                        <input type="text" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-brand-yellow focus:border-brand-yellow outline-none" placeholder="Belum Aktif">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Password</label>
-                        <input type="password" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-brand-yellow focus:border-brand-yellow outline-none" placeholder="••••••••">
-                    </div>
-                    <button type="button" class="w-full bg-gray-400 text-white font-bold py-2 rounded text-sm cursor-not-allowed">Dashboard (Segera Hadir)</button>
-                </form>
-                <p class="text-[10px] text-center text-gray-400 mt-4">Hanya untuk internal Nurul Hayat</p>
-            </div>
-        </div>
-    </div>
-
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            // =========================================================
+            // GANTI URL DI BAWAH DENGAN URL DARI LANGKAH 1 (VERSI BARU)
+            // =========================================================
+            const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycbyfFc4bLMQEmmLgNCAbMpMMoWvQzHSe8aKYLBiTlustYtk4lspSSwp3c0LIXEEMjx1r5A/exec';
+
             const btnTakeFoto = document.getElementById('btnTakeFoto');
             const inputFoto = document.getElementById('inputFoto');
             const cameraContainer = document.getElementById('cameraContainer');
-            
             const loadingContainer = document.getElementById('loadingContainer');
             const loadingText = document.getElementById('loadingText');
             const imagePreview = document.getElementById('imagePreview');
-            
             const statusAlert = document.getElementById('statusAlert');
             const statusIcon = document.getElementById('statusIcon');
             const statusTitle = document.getElementById('statusTitle');
             const statusMessage = document.getElementById('statusMessage');
-
-            const btnMenu = document.getElementById('btnMenu');
-            const btnCloseMenu = document.getElementById('btnCloseMenu');
-            const adminMenuOverlay = document.getElementById('adminMenuOverlay');
-            const adminSidebar = document.getElementById('adminSidebar');
 
             btnTakeFoto.addEventListener('click', () => {
                 statusAlert.classList.add('hidden');
                 inputFoto.click();
             });
 
+            // LOGIKA KOMPRESI FOTO (MEMBUAT FOTO MENJADI KECIL AGAR TIDAK ERROR)
             inputFoto.addEventListener('change', (event) => {
                 const file = event.target.files[0];
                 if (file) {
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                        imagePreview.src = e.target.result;
-                    };
-                    reader.readAsDataURL(file);
-
                     cameraContainer.classList.add('hidden');
                     loadingContainer.classList.remove('hidden');
                     loadingContainer.classList.add('flex');
-                    
-                    processReport();
+                    loadingText.innerText = "Mengompresi ukuran gambar...";
+
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const canvas = document.createElement('canvas');
+                            const MAX_WIDTH = 1080;
+                            const MAX_HEIGHT = 1080;
+                            let width = img.width;
+                            let height = img.height;
+
+                            if (width > height) {
+                                if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+                            } else {
+                                if (height > MAX_HEIGHT) { width *= MAX_HEIGHT / height; height = MAX_HEIGHT; }
+                            }
+
+                            canvas.width = width;
+                            canvas.height = height;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, width, height);
+
+                            // Kompres gambar menjadi format JPEG
+                            const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
+                            imagePreview.src = compressedBase64;
+                            
+                            // Panggil fungsi upload
+                            processReport(compressedBase64);
+                        };
+                        img.src = e.target.result;
+                    };
+                    reader.readAsDataURL(file);
                 }
             });
 
-            // === FUNGSI YANG SUDAH DIPERBAIKI (MENGIRIM KE GOOGLE SCRIPT) ===
-            function processReport() {
+            function processReport(compressedBase64Image) {
                 loadingText.innerText = "Mendeteksi lokasi GPS...";
                 
                 if (navigator.geolocation) {
@@ -182,28 +143,17 @@
                         (position) => {
                             const lat = position.coords.latitude;
                             const lng = position.coords.longitude;
+                            loadingText.innerText = `GPS Terkunci. Mengirim data ke Spreadsheet...`;
                             
-                            loadingText.innerText = `Lokasi didapat (${lat.toFixed(4)}, ${lng.toFixed(4)}). Mengunggah foto ke server (Mohon tunggu)...`;
-                            
-                            // Ambil foto yang di-convert ke base64
-                            const base64Image = imagePreview.src;
-                            
-                            // Siapkan data untuk dikirim
                             const payload = {
-                                image: base64Image,
+                                image: compressedBase64Image,
                                 lat: lat,
                                 lng: lng
                             };
 
-                            // URL App Script Milik Anda
-                            const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfFc4bLMQEmmLgNCAbMpMMoWvQzHSe8aKYLBiTlustYtk4lspSSwp3c0LIXEEMjx1r5A/exec';
-
-                            // Eksekusi pengiriman data
-                            fetch(SCRIPT_URL, {
+                            fetch(URL_APPS_SCRIPT, {
                                 method: 'POST',
-                                headers: {
-                                    'Content-Type': 'text/plain;charset=utf-8',
-                                },
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify(payload)
                             })
                             .then(response => response.json())
@@ -215,48 +165,32 @@
                                 }
                             })
                             .catch(error => {
-                                console.error('Error Detail:', error);
-                                showStatus('error', 'Gagal Mengunggah', 'Terjadi kesalahan. Pastikan file Apps Script Anda sudah di-deploy dengan akses "Anyone / Siapa Saja".');
+                                showStatus('error', 'Gagal Mengunggah', 'Periksa koneksi internet atau update Apps Script ke "Versi Baru". Error: ' + error.message);
                                 resetToCamera();
                             });
                         },
                         (error) => {
-                            handleLocationError(error);
+                            let errorMsg = "Terjadi kesalahan saat mengambil lokasi.";
+                            if(error.code === error.PERMISSION_DENIED) errorMsg = "Mohon izinkan GPS pada browser HP Anda agar bisa mengirim laporan!";
+                            showStatus('warning', 'Gagal Mendapatkan Lokasi', errorMsg);
+                            resetToCamera();
                         },
-                        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
                     );
                 } else {
-                    showStatus('error', 'GPS Tidak Didukung', 'Browser HP Anda tidak mendukung deteksi lokasi.');
+                    showStatus('error', 'GPS Tidak Didukung', 'Browser tidak mendukung deteksi lokasi.');
                     resetToCamera();
                 }
             }
 
-            function handleLocationError(error) {
-                let errorMsg = "Terjadi kesalahan saat mengambil lokasi.";
-                switch(error.code) {
-                    case error.PERMISSION_DENIED:
-                        errorMsg = "Akses lokasi ditolak! Harap izinkan GPS pada browser Anda agar bisa mengirim laporan.";
-                        break;
-                    case error.POSITION_UNAVAILABLE:
-                        errorMsg = "Informasi lokasi tidak tersedia saat ini. Coba pindah ke area terbuka.";
-                        break;
-                    case error.TIMEOUT:
-                        errorMsg = "Waktu permintaan lokasi habis. Coba lagi.";
-                        break;
-                }
-                showStatus('warning', 'Gagal Mendapatkan Lokasi', errorMsg);
-                resetToCamera();
-            }
-
             function finishUploadSuccess() {
-                showStatus('success', 'Laporan Terkirim!', 'Foto dan titik lokasi banner berhasil disimpan ke database spreadsheet.');
+                showStatus('success', 'Laporan Berhasil!', 'Data banner, waktu, dan lokasi sudah masuk ke Spreadsheet Admin.');
                 resetToCamera();
                 inputFoto.value = ''; 
             }
 
             function showStatus(type, title, message) {
                 statusAlert.className = 'w-full max-w-md mb-6 p-4 rounded-lg shadow-sm border-l-4 transition-all duration-300';
-                
                 if (type === 'success') {
                     statusAlert.classList.add('bg-green-50', 'border-green-500', 'text-green-800');
                     statusIcon.className = 'fas fa-check-circle text-2xl text-green-500';
@@ -264,16 +198,9 @@
                     statusAlert.classList.add('bg-red-50', 'border-red-500', 'text-red-800');
                     statusIcon.className = 'fas fa-exclamation-triangle text-2xl text-red-500';
                 }
-
                 statusTitle.innerText = title;
                 statusMessage.innerText = message;
                 statusAlert.classList.remove('hidden');
-                
-                if (type === 'success') {
-                    setTimeout(() => {
-                        statusAlert.classList.add('hidden');
-                    }, 5000);
-                }
             }
 
             function resetToCamera() {
@@ -281,31 +208,6 @@
                 loadingContainer.classList.remove('flex');
                 cameraContainer.classList.remove('hidden');
             }
-
-            // Animasi Sidebar Admin
-            function toggleSidebar(show) {
-                if (show) {
-                    adminMenuOverlay.classList.remove('hidden');
-                    setTimeout(() => {
-                        adminMenuOverlay.classList.remove('opacity-0');
-                        adminSidebar.classList.remove('translate-x-full');
-                    }, 10);
-                } else {
-                    adminMenuOverlay.classList.add('opacity-0');
-                    adminSidebar.classList.add('translate-x-full');
-                    setTimeout(() => {
-                        adminMenuOverlay.classList.add('hidden');
-                    }, 300);
-                }
-            }
-
-            btnMenu.addEventListener('click', () => toggleSidebar(true));
-            btnCloseMenu.addEventListener('click', () => toggleSidebar(false));
-            adminMenuOverlay.addEventListener('click', (e) => {
-                if(e.target === adminMenuOverlay) {
-                    toggleSidebar(false);
-                }
-            });
         });
     </script>
 </body>

@@ -45,19 +45,30 @@
             <label for="loginUsername">Username</label>
             <input type="text" id="loginUsername" required autocomplete="username">
           </div>
-          <div class="field">
-            <label for="loginPassword">Password</label>
-            <input type="password" id="loginPassword" required autocomplete="current-password">
-            <button type="button" class="btn btn-primary" id="togglePassword" onclick="togglePasswordVisibility()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0;">
-            <!-- Icon Mata (Sembunyi) -->
-            <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </button>          
-          <button type="submit" class="btn btn-primary" id="loginBtn">Masuk</button>
-        </form>
-      </div>
+         <form id="loginForm">
+            <div class="field">
+              <label for="loginUsername">Username</label>
+              <input type="text" id="loginUsername" required autocomplete="username" style="width: 100%; box-sizing: border-box;">
+            </div>
+            <div class="field">
+              <label for="loginPassword">Password</label>
+              <!-- BUNGKUSAN BARU UNTUK INPUT & ICON -->
+              <div style="position: relative;">
+                <!-- Tambahkan padding-right agar teks tidak tertimpa icon -->
+                <input type="password" id="loginPassword" required autocomplete="current-password" style="width: 100%; box-sizing: border-box; padding-right: 40px;">
+                
+                <button type="button" id="togglePassword" onclick="togglePasswordVisibility()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: #555;">
+                  <!-- Icon Mata (Sembunyi) -->
+                  <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            
+            <button type="submit" class="btn btn-primary" id="loginBtn">Masuk</button>
+          </form>
 
       <div id="registerPanel" style="display:none;">
         <h1>Daftar akun admin</h1>
@@ -89,7 +100,8 @@
   <script>
     // ===== VISIBLE LOGIN =====
     function togglePasswordVisibility() {
-      const passwordInput = document.getElementById('passwordInput');
+      // PERBAIKAN: Ubah ID menjadi 'loginPassword' agar sesuai dengan HTML
+      const passwordInput = document.getElementById('loginPassword');
       const eyeIcon = document.getElementById('eyeIcon');
       
       if (passwordInput.type === 'password') {

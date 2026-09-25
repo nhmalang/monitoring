@@ -1,25 +1,25 @@
 /* ===== Aqiqah Nurul Hayat — Banner Pohon =====
-   Token warna diambil langsung dari logo (coklat) + kuning aksen sesuai branding. */
+   Token warna utama: coklat #4A3623, kuning #FBBF24, krem #FFF8F0, putih #F9FAFB. */
 
 :root {
-  --brown-900: #402C2B;
-  --brown-700: #2C1D1C;
-  --brown-500: #6B5450;
-  --brown-200: #D9CBC6;
-  --brown-100: #EFE7E3;
-  --gold: #D9A441;
-  --gold-dark: #B9862B;
-  --cream: #FAF6EE;
-  --white: #FFFFFF;
-  --text: #2A1E1B;
-  --text-muted: #756560;
+  --brown-900: #4A3623;
+  --brown-700: #342618;
+  --brown-500: #897C70;
+  --brown-200: #D7D3CF;
+  --brown-100: #EDEBE9;
+  --gold: #FBBF24;
+  --gold-dark: #D97706;
+  --cream: #FFF8F0;
+  --white: #F9FAFB;
+  --text: #3F2E1E;
+  --text-muted: #59514D;
   --success: #4B7A4E;
   --success-bg: #E7EFE3;
   --danger: #B94A3D;
   --danger-bg: #F7E9E3;
-  --border: #E4D9D2;
+  --border: #E2DFDC;
   --radius: 14px;
-  --shadow: 0 1px 3px rgba(64, 44, 43, 0.08), 0 4px 16px rgba(64, 44, 43, 0.06);
+  --shadow: 0 1px 3px rgba(74, 54, 35, 0.08), 0 4px 16px rgba(74, 54, 35, 0.06);
 }
 
 * { box-sizing: border-box; }

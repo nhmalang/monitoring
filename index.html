@@ -50,6 +50,9 @@
   .status-dot.pulsing { animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
+  .retry-row { text-align: center; margin-bottom: 20px; }
+  .retry-row .btn { padding: 9px 20px; font-size: 14px; }
+
   .submit-row .btn { width: 100%; }
 
   .success-screen { text-align: center; padding: 48px 20px; }
@@ -94,6 +97,9 @@
         <span class="status-dot pulsing" id="statusDot"></span>
         <span id="statusText">Mengambil lokasi…</span>
       </div>
+      <div class="retry-row" id="retryLocationRow" style="display:none;">
+        <button class="btn btn-outline" id="retryLocationBtn" type="button">Coba ambil lokasi lagi</button>
+      </div>
 
       <div class="submit-row">
         <button class="btn btn-primary" id="submitBtn" disabled>Kirim laporan</button>
@@ -129,6 +135,8 @@
     const successView = document.getElementById('successView');
     const successMeta = document.getElementById('successMeta');
     const resetBtn = document.getElementById('resetBtn');
+    const retryLocationRow = document.getElementById('retryLocationRow');
+    const retryLocationBtn = document.getElementById('retryLocationBtn');
 
     captureZone.addEventListener('click', () => fileInput.click());
     captureZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
@@ -166,10 +174,16 @@
     }
 
     function requestLocation() {
+      coords = null;
+      updateSubmitState();
+      retryLocationRow.style.display = 'none';
+      statusDot.className = 'status-dot pulsing';
+      statusText.textContent = 'Mengambil lokasi…';
+
       if (!navigator.geolocation) {
         statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
-        statusText.textContent = 'Perangkat tidak mendukung lokasi otomatis — laporan tetap bisa dikirim';
+        statusText.textContent = 'Perangkat tidak mendukung lokasi otomatis — laporan tidak bisa dikirim';
         return;
       }
       navigator.geolocation.getCurrentPosition(
@@ -178,18 +192,21 @@
           statusDot.classList.remove('pulsing');
           statusDot.classList.add('ready');
           statusText.textContent = 'Lokasi ditemukan';
+          updateSubmitState();
         },
         () => {
           statusDot.classList.remove('pulsing');
           statusDot.classList.add('warn');
-          statusText.textContent = 'Lokasi tidak diizinkan — laporan tetap bisa dikirim';
+          statusText.textContent = 'Lokasi tidak ditemukan — laporan tidak bisa dikirim tanpa lokasi';
+          retryLocationRow.style.display = 'block';
+          updateSubmitState();
         },
         { enableHighAccuracy: true, timeout: 15000 }
       );
     }
 
     function updateSubmitState() {
-      submitBtn.disabled = !photoDataUrl;
+      submitBtn.disabled = !(photoDataUrl && coords);
     }
 
     submitBtn.addEventListener('click', async () => {
@@ -237,6 +254,8 @@
       formView.style.display = 'block';
       requestLocation();
     });
+
+    retryLocationBtn.addEventListener('click', requestLocation);
 
     requestLocation();
   </script>

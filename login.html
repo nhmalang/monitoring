@@ -52,7 +52,7 @@
               <!-- Tambahkan padding-right agar teks tidak tertimpa icon -->
               <input type="password" id="loginPassword" required autocomplete="current-password" style="width: 100%; box-sizing: border-box; padding-right: 40px;">
               
-              <button type="button" id="togglePassword" onclick="togglePasswordVisibility()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: #555;">
+              <button type="button" id="togglePassword" onclick="togglePasswordVisibility('loginPassword', 'eyeIcon')" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: #555;">
                 <!-- Icon Mata (Sembunyi) -->
                 <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -78,11 +78,27 @@
           </div>
           <div class="field">
             <label for="regPassword">Password</label>
-            <input type="password" id="regPassword" required autocomplete="new-password" minlength="6">
+            <div style="position: relative;">
+              <input type="password" id="regPassword" required autocomplete="new-password" minlength="6" style="width: 100%; box-sizing: border-box; padding-right: 40px;">
+              <button type="button" onclick="togglePasswordVisibility('regPassword', 'eyeIconReg')" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: #555;">
+                <svg id="eyeIconReg" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
           </div>
           <div class="field">
             <label for="regPasswordConfirm">Ulangi password</label>
-            <input type="password" id="regPasswordConfirm" required autocomplete="new-password">
+            <div style="position: relative;">
+              <input type="password" id="regPasswordConfirm" required autocomplete="new-password" style="width: 100%; box-sizing: border-box; padding-right: 40px;">
+              <button type="button" onclick="togglePasswordVisibility('regPasswordConfirm', 'eyeIconRegConfirm')" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: #555;">
+                <svg id="eyeIconRegConfirm" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
           </div>
           <button type="submit" class="btn btn-primary" id="registerBtn">Daftar</button>
         </form>
@@ -94,11 +110,10 @@
 
   <script src="config.js"></script>
   <script>
-    // ===== VISIBLE LOGIN =====
-    function togglePasswordVisibility() {
-      // PERBAIKAN: Ubah ID menjadi 'loginPassword' agar sesuai dengan HTML
-      const passwordInput = document.getElementById('loginPassword');
-      const eyeIcon = document.getElementById('eyeIcon');
+    // ===== VISIBLE LOGIN & REGISTER =====
+    function togglePasswordVisibility(inputId, iconId) {
+      const passwordInput = document.getElementById(inputId);
+      const eyeIcon = document.getElementById(iconId);
       
       if (passwordInput.type === 'password') {
         passwordInput.type = 'text';
@@ -116,6 +131,7 @@
         `;
       }
     }
+
     if (sessionStorage.getItem('token')) window.location.href = 'dashboard.html';
 
     const tabLogin = document.getElementById('tabLogin');

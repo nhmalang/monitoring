@@ -8,12 +8,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:ital@1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="favicon-aqq.png">
 <style>
   .dash-wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
   .topbar .right { display: flex; align-items: center; gap: 14px; }
   .topbar .username { font-size: 14px; color: var(--text-muted); }
- 
+
   .hero-card { padding: 26px 30px; margin-bottom: 8px; display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
   .hero-ring { position: relative; width: 104px; height: 104px; flex-shrink: 0; }
   .hero-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -27,7 +26,7 @@
   .hero-fee { margin-left: auto; text-align: right; }
   .fee-amount { font-size: 22px; font-weight: 800; color: var(--brown-900); line-height: 1.15; }
   .fee-label { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
- 
+
   .badge-verified, .badge-unverified {
     display: inline-block; padding: 4px 10px; border-radius: 999px;
     font-size: 12px; font-weight: 700; white-space: nowrap;
@@ -35,28 +34,32 @@
   .badge-verified { background: var(--success-bg); color: var(--success); }
   .badge-unverified { background: var(--brown-100); color: var(--text-muted); }
   .verify-btn { padding: 7px 14px; font-size: 13px; }
+  .btn-text-danger { background: none; border: none; color: var(--danger); padding: 8px 4px; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; }
   .warn-nearby { font-size: 11px; color: var(--danger); margin-top: 4px; max-width: 160px; }
- 
+
+  .filtered-fee-row { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
+  .filtered-fee-row strong { color: var(--brown-900); font-size: 15px; }
+
   .section-title { font-size: 16px; font-weight: 800; margin: 26px 0 12px; }
   .panel { padding: 18px; }
- 
+
   #map { height: 340px; border-radius: 10px; }
- 
+
   .filter-row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
   .filter-row .field { margin-bottom: 0; }
   .filter-row .field label { margin-bottom: 4px; }
- 
+
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; padding: 10px 8px; color: var(--text-muted); font-size: 12px; font-weight: 700; border-bottom: 1.5px solid var(--border); white-space: nowrap; }
   td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
   td.thumb img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; display: block; background: var(--brown-100); cursor: pointer; }
   .table-scroll { overflow-x: auto; }
   .empty-state { text-align: center; padding: 32px 12px; color: var(--text-muted); }
- 
+
   .pending-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--border); }
   .pending-row:last-child { border-bottom: none; }
   .pending-row .btn { padding: 8px 16px; font-size: 14px; }
- 
+
   .photo-modal {
     display: none;
     position: fixed;
@@ -88,7 +91,7 @@
   }
   .photo-modal-close:hover { background: rgba(255, 255, 255, 0.22); }
   .photo-modal-close:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
- 
+
   @media (max-width: 640px) {
     .hero-card { padding: 20px; }
     .hero-text .big { font-size: 26px; }
@@ -103,16 +106,15 @@
       <div class="photo-modal-caption" id="photoModalCaption"></div>
     </div>
   </div>
- 
+
   <header class="topbar">
-    <img src="logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
-    <h2>Cabang Malang</h2>
+    <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
     <div class="right">
       <span class="username" id="usernameLabel"></span>
       <button class="btn btn-outline" id="logoutBtn" style="padding:8px 16px; font-size:14px;">Keluar</button>
     </div>
   </header>
- 
+
   <main class="dash-wrap">
     <div class="card hero-card">
       <div class="hero-ring">
@@ -131,12 +133,12 @@
         <div class="fee-label">Biaya terverifikasi ke vendor</div>
       </div>
     </div>
- 
+
     <h2 class="section-title">Peta lokasi pemasangan</h2>
     <div class="card panel">
       <div id="map"></div>
     </div>
- 
+
     <h2 class="section-title">Data laporan</h2>
     <div class="card panel">
       <div class="filter-row">
@@ -148,8 +150,10 @@
           <label for="dateTo">Sampai tanggal</label>
           <input type="date" id="dateTo">
         </div>
+        <button class="btn btn-outline" id="clearFilterBtn" type="button" style="padding:10px 18px; font-size:14px;">Hapus filter</button>
         <button class="btn btn-outline" id="exportBtn" style="padding:10px 18px; font-size:14px;">Unduh CSV</button>
       </div>
+      <div class="filtered-fee-row" id="filteredFeeRow">Biaya terverifikasi: <strong id="filteredFeeAmount">Rp 0</strong></div>
       <div class="table-scroll">
         <table id="reportTable">
           <thead>
@@ -160,30 +164,30 @@
         <div class="empty-state" id="emptyState" style="display:none;">Belum ada laporan masuk.</div>
       </div>
     </div>
- 
+
     <div id="pendingSection" style="display:none;">
       <h2 class="section-title">Menunggu persetujuan</h2>
       <div class="card panel" id="pendingPanel"></div>
     </div>
   </main>
- 
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="config.js"></script>
   <script>
     const token = sessionStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
     document.getElementById('usernameLabel').textContent = sessionStorage.getItem('username') || '';
- 
+
     document.getElementById('logoutBtn').addEventListener('click', () => {
       sessionStorage.clear();
       window.location.href = 'login.html';
     });
- 
+
     const photoModal = document.getElementById('photoModal');
     const photoModalImg = document.getElementById('photoModalImg');
     const photoModalCaption = document.getElementById('photoModalCaption');
     const photoModalClose = document.getElementById('photoModalClose');
- 
+
     function openPhotoModal(url, caption) {
       photoModalImg.src = url;
       photoModalCaption.textContent = caption || '';
@@ -196,10 +200,10 @@
     photoModalClose.addEventListener('click', closePhotoModal);
     photoModal.addEventListener('click', (e) => { if (e.target === photoModal) closePhotoModal(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePhotoModal(); });
- 
+
     let allReports = [];
     let map, markerLayer;
- 
+
     function initMap() {
       map = L.map('map').setView([-7.98, 112.63], 12);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -208,7 +212,7 @@
       }).addTo(map);
       markerLayer = L.layerGroup().addTo(map);
     }
- 
+
     function renderMap(reports) {
       markerLayer.clearLayers();
       const points = reports.filter(r => r.latitude && r.longitude);
@@ -221,21 +225,21 @@
         map.fitBounds(L.latLngBounds(points.map(r => [r.latitude, r.longitude])), { padding: [24, 24] });
       }
     }
- 
+
     function renderProgress(count, target) {
       const pct = Math.min(100, Math.round((count / target) * 100));
       document.getElementById('monthlyCount').textContent = count;
       document.getElementById('progressPct').textContent = pct + '%';
       document.getElementById('monthLabel').textContent = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
- 
+
       const circumference = 314;
       document.getElementById('progressCircle').style.strokeDashoffset = circumference - (circumference * pct / 100);
     }
- 
+
     function formatRupiah(n) {
       return Number(n || 0).toLocaleString('id-ID');
     }
- 
+
     function distanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const toRad = x => x * Math.PI / 180;
@@ -244,9 +248,9 @@
       const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
       return R * 2 * Math.asin(Math.sqrt(a));
     }
- 
+
     const NEARBY_THRESHOLD_METERS = 20;
- 
+
     function findNearbyVerified(report) {
       if (!report.latitude || !report.longitude) return null;
       return allReports.find(other =>
@@ -254,7 +258,7 @@
         distanceMeters(Number(report.latitude), Number(report.longitude), Number(other.latitude), Number(other.longitude)) < NEARBY_THRESHOLD_METERS
       );
     }
- 
+
     function renderTable(reports) {
       const tbody = document.getElementById('reportBody');
       const emptyState = document.getElementById('emptyState');
@@ -283,14 +287,14 @@
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPhotoModal(r.fotoUrl, caption); }
         });
         const btn = document.createElement('button');
-        btn.className = r.verified ? 'btn-text' : 'btn btn-primary verify-btn';
+        btn.className = r.verified ? 'btn-text-danger' : 'btn btn-primary verify-btn';
         btn.textContent = r.verified ? 'Batalkan' : 'Verifikasi';
         btn.addEventListener('click', () => toggleVerify(r.id, !r.verified, btn));
         tr.querySelector('.actionCell').appendChild(btn);
         tbody.appendChild(tr);
       });
     }
- 
+
     function getFiltered() {
       const from = document.getElementById('dateFrom').value;
       const to = document.getElementById('dateTo').value;
@@ -299,24 +303,30 @@
       if (to) filtered = filtered.filter(r => new Date(r.timestamp) <= new Date(to + 'T23:59:59'));
       return filtered;
     }
- 
+
     function applyFilter() {
       const filtered = getFiltered();
       renderTable(filtered);
       renderMap(filtered);
+      renderFilteredFee(filtered);
     }
- 
+
+    function renderFilteredFee(filtered) {
+      const total = filtered.reduce((sum, r) => sum + (r.fee || 0), 0);
+      document.getElementById('filteredFeeAmount').textContent = 'Rp ' + formatRupiah(total);
+    }
+
     function computeMonthlyTotalFee() {
       const now = new Date();
       return allReports
         .filter(r => { const d = new Date(r.timestamp); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); })
         .reduce((sum, r) => sum + (r.fee || 0), 0);
     }
- 
+
     function renderTotalFee() {
       document.getElementById('totalFeeAmount').textContent = 'Rp ' + formatRupiah(computeMonthlyTotalFee());
     }
- 
+
     async function toggleVerify(id, verified, btn) {
       btn.disabled = true;
       const originalText = btn.textContent;
@@ -339,10 +349,16 @@
         alert('Gagal memperbarui verifikasi: ' + err.message);
       }
     }
- 
+
     document.getElementById('dateFrom').addEventListener('change', applyFilter);
     document.getElementById('dateTo').addEventListener('change', applyFilter);
- 
+
+    document.getElementById('clearFilterBtn').addEventListener('click', () => {
+      document.getElementById('dateFrom').value = '';
+      document.getElementById('dateTo').value = '';
+      applyFilter();
+    });
+
     document.getElementById('exportBtn').addEventListener('click', () => {
       const rows = getFiltered();
       let csv = 'Tanggal,Waktu,Latitude,Longitude,URL Foto,Terverifikasi,Biaya\n';
@@ -357,7 +373,7 @@
       a.click();
       URL.revokeObjectURL(url);
     });
- 
+
     async function loadReports() {
       try {
         const res = await fetch(`${API_URL}?action=getReports&token=${encodeURIComponent(token)}`);
@@ -365,8 +381,7 @@
         if (!data.ok) throw new Error(data.error);
         allReports = data.reports;
         renderProgress(data.monthlyCount, data.monthlyTarget);
-        renderTable(allReports);
-        renderMap(allReports);
+        applyFilter();
         renderTotalFee();
       } catch (err) {
         if (err.message && err.message.includes('login')) {
@@ -375,7 +390,7 @@
         }
       }
     }
- 
+
     async function loadPendingUsers() {
       try {
         const res = await fetch(`${API_URL}?action=getPendingUsers&token=${encodeURIComponent(token)}`);
@@ -399,7 +414,7 @@
         document.getElementById('pendingSection').style.display = 'block';
       } catch (err) { /* bukan fitur kritis, diamkan kalau gagal */ }
     }
- 
+
     async function approveUser(username, btn) {
       btn.disabled = true; btn.textContent = 'Memproses…';
       try {
@@ -416,7 +431,7 @@
         alert('Gagal menyetujui: ' + err.message);
       }
     }
- 
+
     initMap();
     loadReports();
     loadPendingUsers();

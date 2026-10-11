@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:ital@1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="favicon-aqq.png">
 <style>
   .vendor-wrap { max-width: 460px; margin: 0 auto; padding: 28px 20px 60px; }
   .intro { text-align: center; margin-bottom: 22px; }
@@ -54,6 +53,8 @@
   .retry-row { text-align: center; margin-bottom: 20px; }
   .retry-row .btn { padding: 9px 20px; font-size: 14px; }
 
+  .gallery-row { text-align: center; margin-bottom: 18px; }
+
   .submit-row .btn { width: 100%; }
 
   .success-screen { text-align: center; padding: 48px 20px; }
@@ -71,8 +72,7 @@
 </head>
 <body>
   <header class="topbar">
-    <img src="logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
-    <h2>Cabang Malang</h2>
+    <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
     <a href="login.html" class="menu-btn" aria-label="Masuk sebagai admin">
       <span></span><span></span><span></span>
     </a>
@@ -94,6 +94,11 @@
         <img id="previewImg" alt="" style="display:none;">
       </div>
       <input type="file" id="fileInput" accept="image/*" capture="environment">
+      <input type="file" id="galleryInput" accept="image/*">
+
+      <div class="gallery-row">
+        <button type="button" class="btn-text" id="galleryBtn">Atau upload foto dari galeri</button>
+      </div>
 
       <div class="status-row">
         <span class="status-dot pulsing" id="statusDot"></span>
@@ -120,15 +125,20 @@
     </div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
   <script src="config.js"></script>
   <script>
     let photoDataUrl = null;
     let coords = null;
+    let capturedAt = null;
+    let retryAction = requestLocation;
 
     const captureZone = document.getElementById('captureZone');
     const capturePlaceholder = document.getElementById('capturePlaceholder');
     const previewImg = document.getElementById('previewImg');
     const fileInput = document.getElementById('fileInput');
+    const galleryInput = document.getElementById('galleryInput');
+    const galleryBtn = document.getElementById('galleryBtn');
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
     const submitBtn = document.getElementById('submitBtn');
@@ -142,16 +152,30 @@
 
     captureZone.addEventListener('click', () => fileInput.click());
     captureZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+    galleryBtn.addEventListener('click', () => galleryInput.click());
 
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files[0];
-      if (!file) return;
+    async function applySelectedPhoto(file) {
       photoDataUrl = await compressImage(file);
       previewImg.src = photoDataUrl;
       previewImg.style.display = 'block';
       capturePlaceholder.style.display = 'none';
       captureZone.classList.add('has-photo');
       updateSubmitState();
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      capturedAt = null;
+      await applySelectedPhoto(file);
+      requestLocation();
+    });
+
+    galleryInput.addEventListener('change', async () => {
+      const file = galleryInput.files[0];
+      if (!file) return;
+      await applySelectedPhoto(file);
+      await extractLocationFromExif(file);
     });
 
     function compressImage(file, maxWidth = 1280, quality = 0.75) {
@@ -200,11 +224,61 @@
           statusDot.classList.remove('pulsing');
           statusDot.classList.add('warn');
           statusText.textContent = 'Lokasi tidak ditemukan — laporan tidak bisa dikirim tanpa lokasi';
+          retryAction = requestLocation;
+          retryLocationBtn.textContent = 'Coba ambil lokasi lagi';
           retryLocationRow.style.display = 'block';
           updateSubmitState();
         },
         { enableHighAccuracy: true, timeout: 15000 }
       );
+    }
+
+    async function extractLocationFromExif(file) {
+      coords = null;
+      capturedAt = null;
+      retryLocationRow.style.display = 'none';
+      statusDot.className = 'status-dot pulsing';
+      statusText.textContent = 'Membaca lokasi dari foto…';
+      updateSubmitState();
+
+      if (typeof exifr === 'undefined') {
+        statusDot.classList.remove('pulsing');
+        statusDot.classList.add('warn');
+        statusText.textContent = 'Gagal memuat pembaca lokasi foto — gunakan "Ambil foto banner" sebagai gantinya';
+        updateSubmitState();
+        return;
+      }
+
+      let gpsFound = false;
+      try {
+        const gps = await exifr.gps(file);
+        if (gps && gps.latitude && gps.longitude) {
+          coords = { lat: gps.latitude, lng: gps.longitude };
+          gpsFound = true;
+        }
+      } catch (e) { /* lanjut ke status "tidak ditemukan" di bawah */ }
+
+      if (gpsFound) {
+        statusDot.classList.remove('pulsing');
+        statusDot.classList.add('ready');
+        statusText.textContent = 'Lokasi dari foto ditemukan';
+      } else {
+        statusDot.classList.remove('pulsing');
+        statusDot.classList.add('warn');
+        statusText.textContent = 'Foto ini tidak memiliki data lokasi';
+        retryAction = () => galleryInput.click();
+        retryLocationBtn.textContent = 'Pilih foto lain dari galeri';
+        retryLocationRow.style.display = 'block';
+      }
+
+      try {
+        const exifData = await exifr.parse(file, ['DateTimeOriginal']);
+        if (exifData && exifData.DateTimeOriginal instanceof Date) {
+          capturedAt = exifData.DateTimeOriginal;
+        }
+      } catch (e) { /* biarkan kosong, backend pakai waktu upload sebagai gantinya */ }
+
+      updateSubmitState();
     }
 
     function updateSubmitState() {
@@ -223,7 +297,8 @@
             action: 'submitReport',
             photoBase64: photoDataUrl,
             latitude: coords ? coords.lat : '',
-            longitude: coords ? coords.lng : ''
+            longitude: coords ? coords.lng : '',
+            capturedAt: capturedAt ? capturedAt.toISOString() : ''
           })
         });
         const data = await res.json();
@@ -243,11 +318,13 @@
     resetBtn.addEventListener('click', () => {
       photoDataUrl = null;
       coords = null;
+      capturedAt = null;
       previewImg.style.display = 'none';
       previewImg.src = '';
       capturePlaceholder.style.display = 'block';
       captureZone.classList.remove('has-photo');
       fileInput.value = '';
+      galleryInput.value = '';
       submitBtn.disabled = true;
       submitBtn.textContent = 'Kirim laporan';
       statusDot.className = 'status-dot pulsing';
@@ -257,7 +334,7 @@
       requestLocation();
     });
 
-    retryLocationBtn.addEventListener('click', requestLocation);
+    retryLocationBtn.addEventListener('click', () => retryAction());
 
     requestLocation();
   </script>

@@ -126,6 +126,7 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="config.js"></script>
   <script>
     let photoDataUrl = null;
@@ -238,65 +239,130 @@
       capturedAt = null;
       retryLocationRow.style.display = 'none';
       statusDot.className = 'status-dot pulsing';
-      statusText.textContent = 'Membaca metadata lokasi foto…';
+      statusText.textContent = 'Membaca lokasi dari foto…';
       updateSubmitState();
 
       if (typeof exifr === 'undefined') {
         statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
-        statusText.textContent = 'Pembaca metadata foto gagal dimuat. Periksa koneksi internet lalu coba lagi.';
-        retryAction = () => galleryInput.click();
-        retryLocationBtn.textContent = 'Pilih foto lain dari galeri';
-        retryLocationRow.style.display = 'block';
+        statusText.textContent = 'Gagal memuat pembaca lokasi foto — gunakan "Ambil foto banner" sebagai gantinya';
         updateSubmitState();
         return;
       }
 
-      let exifData = null;
-      let gps = null;
-
-      // Coba pembaca GPS khusus terlebih dahulu.
+      let gpsFound = false;
       try {
-        gps = await exifr.gps(file);
-      } catch (e) {
-        console.warn('Pembacaan GPS khusus gagal:', e);
+        const gps = await exifr.gps(file);
+        if (gps && gps.latitude && gps.longitude) {
+          coords = { lat: gps.latitude, lng: gps.longitude };
+          gpsFound = true;
+        }
+      } catch (e) { /* lanjut ke status "tidak ditemukan" di bawah */ }
+
+      let locationSource = 'EXIF';
+      if (!gpsFound) {
+        // Cadangan: Open Camera kadang mencetak koordinat sebagai teks pada foto.
+        // OCR dilakukan pada file asli sebelum kompresi Canvas menghapus metadata.
+        try {
+          const ocrCoords = await extractCoordinatesFromPhotoText(file);
+          if (ocrCoords) {
+            coords = ocrCoords;
+            gpsFound = true;
+            locationSource = 'teks koordinat pada foto (OCR)';
+          }
+        } catch (e) {
+          console.warn('OCR koordinat gagal:', e);
+        }
       }
 
-      // Fallback: baca metadata EXIF umum jika pembacaan GPS khusus tidak berhasil.
-      try {
-        exifData = await exifr.parse(file);
-        if (!gps && exifData && exifData.latitude != null && exifData.longitude != null) {
-          gps = { latitude: exifData.latitude, longitude: exifData.longitude };
-        }
-        if (exifData && exifData.DateTimeOriginal instanceof Date) {
-          capturedAt = exifData.DateTimeOriginal;
-        }
-      } catch (e) {
-        console.warn('Pembacaan metadata EXIF umum gagal:', e);
-      }
-
-      const lat = gps && Number(gps.latitude);
-      const lng = gps && Number(gps.longitude);
-      const validGps = gps && gps.latitude != null && gps.longitude != null &&
-        Number.isFinite(lat) && Number.isFinite(lng) &&
-        lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-
-      if (validGps) {
-        coords = { lat, lng };
-        statusDot.classList.remove('pulsing', 'warn');
+      if (gpsFound) {
+        statusDot.classList.remove('pulsing');
         statusDot.classList.add('ready');
-        statusText.textContent = 'Lokasi GPS ditemukan dari metadata foto';
+        statusText.textContent = locationSource === 'EXIF'
+          ? 'Lokasi dari metadata foto ditemukan'
+          : 'Koordinat terbaca dari tulisan foto (OCR)';
       } else {
-        coords = null;
-        statusDot.classList.remove('pulsing', 'ready');
+        statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
-        statusText.textContent = 'Koordinat GPS tidak ditemukan di foto ini. Coba foto asli dari kamera, bukan hasil WhatsApp atau screenshot.';
+        statusText.textContent = 'Koordinat tidak ditemukan di metadata atau tulisan foto';
         retryAction = () => galleryInput.click();
         retryLocationBtn.textContent = 'Pilih foto lain dari galeri';
         retryLocationRow.style.display = 'block';
       }
 
+      try {
+        const exifData = await exifr.parse(file, ['DateTimeOriginal']);
+        if (exifData && exifData.DateTimeOriginal instanceof Date) {
+          capturedAt = exifData.DateTimeOriginal;
+        }
+      } catch (e) { /* biarkan kosong, backend pakai waktu upload sebagai gantinya */ }
+
       updateSubmitState();
+    }
+
+
+    async function extractCoordinatesFromPhotoText(file) {
+      if (typeof Tesseract === 'undefined') return null;
+
+      // Periksa area bawah terlebih dahulu karena Open Camera biasanya meletakkan
+      // watermark koordinat di bagian bawah foto. Perbesar agar OCR lebih akurat.
+      const imageUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const image = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = imageUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const cropHeight = Math.max(1, Math.floor(image.height * 0.30));
+      const cropY = image.height - cropHeight;
+      canvas.width = image.width;
+      canvas.height = cropHeight;
+      ctx.drawImage(image, 0, cropY, image.width, cropHeight, 0, 0, canvas.width, canvas.height);
+
+      let ocrText = '';
+      try {
+        const result = await Tesseract.recognize(canvas, 'eng');
+        ocrText = result && result.data ? result.data.text : '';
+      } catch (e) {
+        // Jika crop bawah gagal, coba OCR seluruh gambar.
+        const result = await Tesseract.recognize(image, 'eng');
+        ocrText = result && result.data ? result.data.text : '';
+      }
+
+      // Menangani format watermark seperti: -7,98875, 112,62216, 465.2m, 27°
+      // OCR dapat membaca koma desimal sebagai titik atau menambahkan spasi.
+      const normalized = String(ocrText)
+        .replace(/[−–—]/g, '-')
+        .replace(/\s+/g, ' ');
+      const patterns = [
+        /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s*[,;]\s*(\d{2,3})\s*[,\.]\s*(\d{4,})/,
+        /(-?\d{1,2}\.\d{4,})\s*[,; ]+\s*(\d{2,3}\.\d{4,})/,
+        /(-?\d{1,2},\d{4,})\s*[,;]\s*(\d{2,3},\d{4,})/
+      ];
+      for (const pattern of patterns) {
+        const match = normalized.match(pattern);
+        if (!match) continue;
+        let lat, lng;
+        if (match.length >= 5) {
+          lat = Number(`${match[1]}.${match[2]}`);
+          lng = Number(`${match[3]}.${match[4]}`);
+        } else {
+          lat = Number(match[1].replace(',', '.'));
+          lng = Number(match[2].replace(',', '.'));
+        }
+        if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+          return { lat, lng };
+        }
+      }
+      return null;
     }
 
     function updateSubmitState() {

@@ -253,7 +253,7 @@
       let gpsFound = false;
       try {
         const gps = await exifr.gps(file);
-        if (gps && gps.latitude && gps.longitude) {
+        if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
           coords = { lat: gps.latitude, lng: gps.longitude };
           gpsFound = true;
         }
@@ -302,66 +302,100 @@
 
 
     async function extractCoordinatesFromPhotoText(file) {
-      if (typeof Tesseract === 'undefined') return null;
+      if (typeof Tesseract === 'undefined') {
+        throw new Error('Pustaka OCR tidak termuat. Periksa koneksi internet/CDN.');
+      }
 
-      // Periksa area bawah terlebih dahulu karena Open Camera biasanya meletakkan
-      // watermark koordinat di bagian bawah foto. Perbesar agar OCR lebih akurat.
       const imageUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
+        reader.onerror = () => reject(new Error('File foto tidak dapat dibaca.'));
         reader.readAsDataURL(file);
       });
       const image = await new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
-        img.onerror = reject;
+        img.onerror = () => reject(new Error('Gambar tidak dapat dibuka untuk OCR.'));
         img.src = imageUrl;
       });
 
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const cropHeight = Math.max(1, Math.floor(image.height * 0.30));
-      const cropY = image.height - cropHeight;
-      canvas.width = image.width;
-      canvas.height = cropHeight;
-      ctx.drawImage(image, 0, cropY, image.width, cropHeight, 0, 0, canvas.width, canvas.height);
-
-      let ocrText = '';
-      try {
-        const result = await Tesseract.recognize(canvas, 'eng');
-        ocrText = result && result.data ? result.data.text : '';
-      } catch (e) {
-        // Jika crop bawah gagal, coba OCR seluruh gambar.
-        const result = await Tesseract.recognize(image, 'eng');
-        ocrText = result && result.data ? result.data.text : '';
-      }
-
-      // Menangani format watermark seperti: -7,98875, 112,62216, 465.2m, 27°
-      // OCR dapat membaca koma desimal sebagai titik atau menambahkan spasi.
-      const normalized = String(ocrText)
-        .replace(/[−–—]/g, '-')
-        .replace(/\s+/g, ' ');
-      const patterns = [
-        /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s*[,;]\s*(\d{2,3})\s*[,\.]\s*(\d{4,})/,
-        /(-?\d{1,2}\.\d{4,})\s*[,; ]+\s*(\d{2,3}\.\d{4,})/,
-        /(-?\d{1,2},\d{4,})\s*[,;]\s*(\d{2,3},\d{4,})/
-      ];
-      for (const pattern of patterns) {
-        const match = normalized.match(pattern);
-        if (!match) continue;
-        let lat, lng;
-        if (match.length >= 5) {
-          lat = Number(`${match[1]}.${match[2]}`);
-          lng = Number(`${match[3]}.${match[4]}`);
-        } else {
-          lat = Number(match[1].replace(',', '.'));
-          lng = Number(match[2].replace(',', '.'));
+      // Watermark Open Camera biasanya di bagian bawah. Perbesar crop 3x,
+      // tingkatkan kontras, lalu coba beberapa area karena posisi watermark bervariasi.
+      const crops = [];
+      const addCrop = (yRatio, hRatio, xRatio = 0, wRatio = 1) => {
+        const sx = Math.floor(image.width * xRatio);
+        const sy = Math.floor(image.height * yRatio);
+        const sw = Math.max(1, Math.floor(image.width * wRatio));
+        const sh = Math.max(1, Math.floor(image.height * hRatio));
+        const scale = Math.min(3, Math.max(2, 1800 / sw));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw * scale);
+        canvas.height = Math.round(sh * scale);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        // Grayscale + contrast makes white watermark text easier to recognize.
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = frame.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const contrast = Math.max(0, Math.min(255, (gray - 105) * 1.55 + 128));
+          d[i] = d[i + 1] = d[i + 2] = contrast;
         }
-        if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-          return { lat, lng };
+        ctx.putImageData(frame, 0, 0);
+        crops.push(canvas);
+      };
+      addCrop(0.68, 0.32); // lower 32%
+      addCrop(0.55, 0.45); // wider lower area
+      addCrop(0, 1);       // full image fallback
+
+      const parseCoordinates = (rawText) => {
+        const text = String(rawText || '')
+          .replace(/[−–—]/g, '-')
+          .replace(/[Oo]/g, '0')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/\s+/g, ' ');
+
+        // Most common Open Camera format: -7,98875, 112,62216, 465.2m, 27°
+        const patterns = [
+          /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s*[,;]\s*(\d{2,3})\s*[,\.]\s*(\d{4,})/,
+          /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s+(\d{2,3})\s*[,\.]\s*(\d{4,})/,
+          /(-?\d{1,2}[,.]\d{4,})\s*[,; ]+\s*(\d{2,3}[,.]\d{4,})/,
+          /lat(?:itude)?\s*[:=]?\s*(-?\d{1,2}[,.]\d{4,}).{0,35}?lon(?:gitude)?\s*[:=]?\s*(\d{2,3}[,.]\d{4,})/i
+        ];
+        for (const pattern of patterns) {
+          const m = text.match(pattern);
+          if (!m) continue;
+          let lat, lng;
+          if (m.length === 5) {
+            lat = Number(`${m[1]}.${m[2]}`);
+            lng = Number(`${m[3]}.${m[4]}`);
+          } else {
+            lat = Number(m[1].replace(',', '.'));
+            lng = Number(m[2].replace(',', '.'));
+          }
+          if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
+            return { lat, lng };
+          }
         }
+        return null;
+      };
+
+      let lastText = '';
+      for (const canvas of crops) {
+        const result = await Tesseract.recognize(canvas, 'eng', {
+          logger: (m) => {
+            if (m.status === 'recognizing text' && m.progress) {
+              statusText.textContent = `Membaca tulisan koordinat… ${Math.round(m.progress * 100)}%`;
+            }
+          },
+          tessedit_pageseg_mode: '6',
+          preserve_interword_spaces: '1'
+        });
+        lastText = (result && result.data && result.data.text) || '';
+        const coordsFound = parseCoordinates(lastText);
+        if (coordsFound) return coordsFound;
       }
+      console.warn('Teks OCR foto (koordinat belum cocok):', lastText);
       return null;
     }
 

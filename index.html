@@ -257,22 +257,24 @@
           coords = { lat: gps.latitude, lng: gps.longitude };
           gpsFound = true;
         }
-      } catch (e) { /* lanjut ke status "tidak ditemukan" di bawah */ }
+      } catch (e) { /* lanjut ke OCR jika metadata GPS tidak tersedia */ }
 
       let locationSource = 'EXIF';
-      if (!gpsFound) {
-        // Cadangan: Open Camera kadang mencetak koordinat sebagai teks pada foto.
-        // OCR dilakukan pada file asli sebelum kompresi Canvas menghapus metadata.
-        try {
-          const ocrCoords = await extractCoordinatesFromPhotoText(file);
-          if (ocrCoords) {
-            coords = ocrCoords;
-            gpsFound = true;
-            locationSource = 'teks koordinat pada foto (OCR)';
-          }
-        } catch (e) {
-          console.warn('OCR koordinat gagal:', e);
+      let ocrResult = null;
+      // OCR juga dijalankan bila tanggal EXIF tidak ada, agar tanggal/jam yang
+      // tercetak oleh Open Camera dapat digunakan meskipun GPS EXIF tersedia.
+      try {
+        ocrResult = await extractPhotoText(file);
+        if (!gpsFound && ocrResult && ocrResult.coords) {
+          coords = ocrResult.coords;
+          gpsFound = true;
+          locationSource = 'teks koordinat pada foto (OCR)';
         }
+        if (!capturedAt && ocrResult && ocrResult.capturedAt) {
+          capturedAt = ocrResult.capturedAt;
+        }
+      } catch (e) {
+        console.warn('OCR foto gagal:', e);
       }
 
       if (gpsFound) {
@@ -292,16 +294,16 @@
 
       try {
         const exifData = await exifr.parse(file, ['DateTimeOriginal']);
-        if (exifData && exifData.DateTimeOriginal instanceof Date) {
-          capturedAt = exifData.DateTimeOriginal;
-        }
-      } catch (e) { /* biarkan kosong, backend pakai waktu upload sebagai gantinya */ }
+        if (exifData && exifData.DateTimeOriginal instanceof Date) capturedAt = exifData.DateTimeOriginal;
+      } catch (e) { /* tanggal akan dicoba dari OCR jika belum tersedia */ }
 
+      // Jika OCR sudah berjalan sebelum pembacaan EXIF tanggal, pertahankan hasil OCR.
+      // (Nilai capturedAt dari OCR tidak ditimpa oleh metadata yang kosong.)
       updateSubmitState();
     }
 
 
-    async function extractCoordinatesFromPhotoText(file) {
+    async function extractPhotoText(file) {
       if (typeof Tesseract === 'undefined') {
         throw new Error('Pustaka OCR tidak termuat. Periksa koneksi internet/CDN.');
       }
@@ -319,8 +321,6 @@
         img.src = imageUrl;
       });
 
-      // Watermark Open Camera biasanya di bagian bawah. Perbesar crop 3x,
-      // tingkatkan kontras, lalu coba beberapa area karena posisi watermark bervariasi.
       const crops = [];
       const addCrop = (yRatio, hRatio, xRatio = 0, wRatio = 1) => {
         const sx = Math.floor(image.width * xRatio);
@@ -333,7 +333,6 @@
         canvas.height = Math.round(sh * scale);
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-        // Grayscale + contrast makes white watermark text easier to recognize.
         const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const d = frame.data;
         for (let i = 0; i < d.length; i += 4) {
@@ -344,18 +343,12 @@
         ctx.putImageData(frame, 0, 0);
         crops.push(canvas);
       };
-      addCrop(0.68, 0.32); // lower 32%
-      addCrop(0.55, 0.45); // wider lower area
-      addCrop(0, 1);       // full image fallback
+      addCrop(0.62, 0.38); // bagian bawah: koordinat dan timestamp Open Camera
+      addCrop(0.48, 0.52);
+      addCrop(0, 1);
 
       const parseCoordinates = (rawText) => {
-        const text = String(rawText || '')
-          .replace(/[−–—]/g, '-')
-          .replace(/[Oo]/g, '0')
-          .replace(/[\r\n]+/g, ' ')
-          .replace(/\s+/g, ' ');
-
-        // Most common Open Camera format: -7,98875, 112,62216, 465.2m, 27°
+        const text = String(rawText || '').replace(/[−–—]/g, '-').replace(/[Oo]/g, '0').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ');
         const patterns = [
           /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s*[,;]\s*(\d{2,3})\s*[,\.]\s*(\d{4,})/,
           /(-?\d{1,2})\s*[,\.]\s*(\d{4,})\s+(\d{2,3})\s*[,\.]\s*(\d{4,})/,
@@ -366,37 +359,59 @@
           const m = text.match(pattern);
           if (!m) continue;
           let lat, lng;
-          if (m.length === 5) {
-            lat = Number(`${m[1]}.${m[2]}`);
-            lng = Number(`${m[3]}.${m[4]}`);
-          } else {
-            lat = Number(m[1].replace(',', '.'));
-            lng = Number(m[2].replace(',', '.'));
+          if (m.length === 5) { lat = Number(`${m[1]}.${m[2]}`); lng = Number(`${m[3]}.${m[4]}`); }
+          else { lat = Number(m[1].replace(',', '.')); lng = Number(m[2].replace(',', '.')); }
+          if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) return { lat, lng };
+        }
+        return null;
+      };
+
+      const parsePhotoDateTime = (rawText) => {
+        let text = String(rawText || '').replace(/[|]/g, '1').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const months = { jan:0, januari:0, feb:1, februari:1, mar:2, maret:2, apr:3, april:3, mei:4, may:4, jun:5, juni:5, jul:6, juli:6, agu:7, ags:7, agustus:7, aug:7, sep:8, sept:8, september:8, okt:9, oktober:9, nov:10, november:10, des:11, desember:11, dec:11 };
+        // Format Open Camera Indonesia: 13 Okt 2026 13.43.27 (separator jam bisa titik atau titik dua).
+        const monthNames = Object.keys(months).join('|');
+        const re = new RegExp('\\b(\\d{1,2})\\s+(' + monthNames + ')\\s+(20\\d{2})\\s+(\\d{1,2})[.:](\\d{2})(?:[.:](\\d{2}))?\\b', 'i');
+        let m = text.match(re);
+        if (m) {
+          const day = Number(m[1]), month = months[m[2].toLowerCase()], year = Number(m[3]);
+          const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6] || 0);
+          if (day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59) {
+            // Timestamp disimpan sebagai waktu lokal yang terbaca pada watermark.
+            const date = new Date(year, month, day, hour, minute, second);
+            if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
           }
-          if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
-            return { lat, lng };
+        }
+        // Format numerik cadangan: 13/10/2026 13:43:27 atau 13-10-2026 13.43
+        m = text.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?\b/);
+        if (m) {
+          const day=+m[1], month=+m[2]-1, year=+m[3], hour=+m[4], minute=+m[5], second=+(m[6]||0);
+          if (month>=0 && month<=11 && day>=1 && day<=31 && hour<=23 && minute<=59 && second<=59) {
+            const date=new Date(year,month,day,hour,minute,second);
+            if(date.getFullYear()===year && date.getMonth()===month && date.getDate()===day) return date;
           }
         }
         return null;
       };
 
+      let foundCoords = null;
+      let foundDate = null;
       let lastText = '';
       for (const canvas of crops) {
         const result = await Tesseract.recognize(canvas, 'eng', {
           logger: (m) => {
-            if (m.status === 'recognizing text' && m.progress) {
-              statusText.textContent = `Membaca tulisan koordinat… ${Math.round(m.progress * 100)}%`;
-            }
+            if (m.status === 'recognizing text' && m.progress) statusText.textContent = `Membaca tulisan foto… ${Math.round(m.progress * 100)}%`;
           },
           tessedit_pageseg_mode: '6',
           preserve_interword_spaces: '1'
         });
         lastText = (result && result.data && result.data.text) || '';
-        const coordsFound = parseCoordinates(lastText);
-        if (coordsFound) return coordsFound;
+        if (!foundCoords) foundCoords = parseCoordinates(lastText);
+        if (!foundDate) foundDate = parsePhotoDateTime(lastText);
+        if (foundCoords && foundDate) break;
       }
-      console.warn('Teks OCR foto (koordinat belum cocok):', lastText);
-      return null;
+      console.warn('Hasil OCR foto:', lastText, { coords: foundCoords, capturedAt: foundDate });
+      return { coords: foundCoords, capturedAt: foundDate };
     }
 
     function updateSubmitState() {

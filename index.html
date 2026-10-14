@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lapor Pemasangan Banner — Aqiqah Nurul Hayat</title>
+<title>Pasang Banner — Aqiqah Nurul Hayat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:ital@1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -261,6 +261,12 @@
 
       let locationSource = 'EXIF';
       let ocrResult = null;
+      // Tampilkan status sebelum pemuatan worker OCR; di HP proses pemuatan dapat
+      // berlangsung sebelum callback progress Tesseract pertama dipanggil.
+      statusDot.className = 'status-dot pulsing';
+      statusText.textContent = 'Membaca tulisan foto… menyiapkan OCR';
+      // Paksa browser menggambar status sebelum pekerjaan OCR yang berat dimulai.
+      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30)));
       // OCR juga dijalankan bila tanggal EXIF tidak ada, agar tanggal/jam yang
       // tercetak oleh Open Camera dapat digunakan meskipun GPS EXIF tersedia.
       try {
@@ -275,9 +281,10 @@
         }
       } catch (e) {
         console.warn('OCR foto gagal:', e);
-        statusText.textContent = (e && e.message && e.message.includes('Pustaka OCR'))
-          ? 'OCR tidak termuat. Periksa koneksi internet lalu muat ulang halaman.'
-          : 'OCR gagal memproses foto. Coba foto JPG dengan tulisan koordinat yang jelas.';
+        const ocrErrorMessage = (e && e.message && e.message.includes('Pustaka OCR'))
+          ? 'OCR tidak termuat. Periksa koneksi internet/CDN lalu muat ulang halaman.'
+          : `OCR gagal dijalankan: ${(e && e.message) ? e.message : 'kesalahan tidak diketahui'}`;
+        statusText.textContent = ocrErrorMessage;
       }
 
       if (gpsFound) {
@@ -289,7 +296,9 @@
       } else {
         statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
-        statusText.textContent = 'Koordinat belum terbaca. Pastikan tulisan GPS terlihat jelas, lalu coba lagi.';
+        if (!statusText.textContent.startsWith('OCR gagal') && !statusText.textContent.startsWith('OCR tidak termuat')) {
+          statusText.textContent = 'OCR selesai, tetapi koordinat belum terbaca. Pastikan tulisan GPS terlihat jelas, lalu coba lagi.';
+        }
         retryAction = () => galleryInput.click();
         retryLocationBtn.textContent = 'Pilih foto lain dari galeri';
         retryLocationRow.style.display = 'block';
@@ -403,7 +412,10 @@
       let foundCoords = null;
       let foundDate = null;
       let lastText = '';
-      for (const canvas of crops) {
+      for (let cropIndex = 0; cropIndex < crops.length; cropIndex++) {
+        const canvas = crops[cropIndex];
+        statusText.textContent = `Membaca tulisan foto… menyiapkan gambar ${cropIndex + 1}/${crops.length}`;
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 20)));
         const result = await Tesseract.recognize(canvas, 'eng', {
           logger: (m) => {
             if (m.status === 'recognizing text' && m.progress) statusText.textContent = `Membaca tulisan foto… ${Math.round(m.progress * 100)}%`;

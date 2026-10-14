@@ -275,6 +275,9 @@
         }
       } catch (e) {
         console.warn('OCR foto gagal:', e);
+        statusText.textContent = (e && e.message && e.message.includes('Pustaka OCR'))
+          ? 'OCR tidak termuat. Periksa koneksi internet lalu muat ulang halaman.'
+          : 'OCR gagal memproses foto. Coba foto JPG dengan tulisan koordinat yang jelas.';
       }
 
       if (gpsFound) {
@@ -286,7 +289,7 @@
       } else {
         statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
-        statusText.textContent = 'Koordinat tidak ditemukan di metadata atau tulisan foto';
+        statusText.textContent = 'Koordinat belum terbaca. Pastikan tulisan GPS terlihat jelas, lalu coba lagi.';
         retryAction = () => galleryInput.click();
         retryLocationBtn.textContent = 'Pilih foto lain dari galeri';
         retryLocationRow.style.display = 'block';
@@ -327,7 +330,9 @@
         const sy = Math.floor(image.height * yRatio);
         const sw = Math.max(1, Math.floor(image.width * wRatio));
         const sh = Math.max(1, Math.floor(image.height * hRatio));
-        const scale = Math.min(3, Math.max(2, 1800 / sw));
+        // Batasi ukuran canvas agar tidak kehabisan memori di HP (mis. Redmi 10).
+        // Versi lama selalu memperbesar minimal 2x sehingga foto 4000px menjadi 8000px.
+        const scale = Math.min(2, Math.max(0.75, 1800 / sw));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(sw * scale);
         canvas.height = Math.round(sh * scale);
@@ -343,8 +348,9 @@
         ctx.putImageData(frame, 0, 0);
         crops.push(canvas);
       };
-      addCrop(0.62, 0.38); // bagian bawah: koordinat dan timestamp Open Camera
-      addCrop(0.48, 0.52);
+      addCrop(0.60, 0.40); // prioritaskan watermark koordinat/tanggal di bagian bawah
+      addCrop(0.45, 0.55);
+      // Gambar penuh tetap dicoba sebagai cadangan, tetapi ukurannya dibatasi oleh scale di atas.
       addCrop(0, 1);
 
       const parseCoordinates = (rawText) => {

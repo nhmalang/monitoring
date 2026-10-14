@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pasang Banner — Aqiqah Nurul Hayat</title>
+<title>Lapor Pemasangan Banner — Aqiqah Nurul Hayat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:ital@1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -72,7 +72,7 @@
 </head>
 <body>
   <header class="topbar">
-    <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
+    <img src="logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
     <a href="login.html" class="menu-btn" aria-label="Masuk sebagai admin">
       <span></span><span></span><span></span>
     </a>
@@ -81,7 +81,7 @@
   <main class="vendor-wrap">
     <div id="formView">
       <div class="intro">
-        <h1>Lapor pemasangan banner</h1>
+        <h1>Lapor pemasangan banner V4</h1>
         <p class="serif-accent">Foto banner yang terpasang, lalu kirim</p>
       </div>
 
@@ -320,12 +320,18 @@
         throw new Error('Pustaka OCR tidak termuat. Periksa koneksi internet/CDN.');
       }
 
-      const imageUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('File foto tidak dapat dibaca.'));
-        reader.readAsDataURL(file);
-      });
+      // Gunakan data URL yang sudah berhasil dibaca saat preview dibuat.
+      // Di beberapa browser Android, membaca File yang sama untuk kedua kalinya
+      // dapat gagal melalui FileReader; photoDataUrl sudah berupa JPEG yang siap diproses.
+      let imageUrl = photoDataUrl;
+      if (!imageUrl) {
+        imageUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('File foto tidak dapat dibaca. Coba pilih foto dari penyimpanan internal.'));
+          reader.readAsDataURL(file);
+        });
+      }
       const image = await new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);

@@ -72,7 +72,7 @@
 </head>
 <body>
   <header class="topbar">
-    <img src="logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
+    <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
     <a href="login.html" class="menu-btn" aria-label="Masuk sebagai admin">
       <span></span><span></span><span></span>
     </a>
@@ -81,7 +81,7 @@
   <main class="vendor-wrap">
     <div id="formView">
       <div class="intro">
-        <h1>Lapor pemasangan banner V4</h1>
+        <h1>Lapor pemasangan banner</h1>
         <p class="serif-accent">Foto banner yang terpasang, lalu kirim</p>
       </div>
 
@@ -339,34 +339,38 @@
         img.src = imageUrl;
       });
 
-      const crops = [];
-      const addCrop = (yRatio, hRatio, xRatio = 0, wRatio = 1) => {
-        const sx = Math.floor(image.width * xRatio);
-        const sy = Math.floor(image.height * yRatio);
-        const sw = Math.max(1, Math.floor(image.width * wRatio));
-        const sh = Math.max(1, Math.floor(image.height * hRatio));
-        // Batasi ukuran canvas agar tidak kehabisan memori di HP (mis. Redmi 10).
-        // Versi lama selalu memperbesar minimal 2x sehingga foto 4000px menjadi 8000px.
-        const scale = Math.min(2, Math.max(0.75, 1800 / sw));
+      // Watermark Open Camera pada foto pengguna berada di kanan bawah.
+      // Dahulukan crop kanan-bawah, lalu perluas area hanya jika hasil belum lengkap.
+      const cropSpecs = [
+        { x: 0.22, y: 0.70, w: 0.78, h: 0.30, label: 'kanan bawah' },
+        { x: 0.12, y: 0.56, w: 0.88, h: 0.44, label: 'kanan bawah lebih luas' },
+        { x: 0, y: 0.56, w: 1, h: 0.44, label: 'seluruh bagian bawah' },
+        { x: 0, y: 0, w: 1, h: 1, label: 'seluruh foto' }
+      ];
+      const makeCrop = (spec) => {
+        const sx = Math.floor(image.width * (spec.x || 0));
+        const sy = Math.floor(image.height * spec.y);
+        const sw = Math.max(1, Math.floor(image.width * spec.w));
+        const sh = Math.max(1, Math.floor(image.height * spec.h));
+        // Batasi lebar agar tetap ringan di HP. Jangan memperbesar gambar.
+        const scale = Math.min(1, 1500 / sw);
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(sw * scale);
-        canvas.height = Math.round(sh * scale);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        canvas.width = Math.max(1, Math.round(sw * scale));
+        canvas.height = Math.max(1, Math.round(sh * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Browser tidak dapat menyiapkan gambar untuk OCR.');
         ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const d = frame.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          const contrast = Math.max(0, Math.min(255, (gray - 105) * 1.55 + 128));
-          d[i] = d[i + 1] = d[i + 2] = contrast;
+        // Kontras ringan membantu tulisan putih di atas watermark gelap.
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const pixels = imageData.data;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          const enhanced = gray < 95 ? gray * 0.65 : Math.min(255, 95 + (gray - 95) * 1.25);
+          pixels[i] = pixels[i + 1] = pixels[i + 2] = enhanced;
         }
-        ctx.putImageData(frame, 0, 0);
-        crops.push(canvas);
+        ctx.putImageData(imageData, 0, 0);
+        return canvas;
       };
-      addCrop(0.60, 0.40); // prioritaskan watermark koordinat/tanggal di bagian bawah
-      addCrop(0.45, 0.55);
-      // Gambar penuh tetap dicoba sebagai cadangan, tetapi ukurannya dibatasi oleh scale di atas.
-      addCrop(0, 1);
 
       const parseCoordinates = (rawText) => {
         const text = String(rawText || '').replace(/[−–—]/g, '-').replace(/[Oo]/g, '0').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ');
@@ -418,16 +422,18 @@
       let foundCoords = null;
       let foundDate = null;
       let lastText = '';
-      for (let cropIndex = 0; cropIndex < crops.length; cropIndex++) {
-        const canvas = crops[cropIndex];
-        statusText.textContent = `Membaca tulisan foto… menyiapkan gambar ${cropIndex + 1}/${crops.length}`;
+      for (let cropIndex = 0; cropIndex < cropSpecs.length; cropIndex++) {
+        const spec = cropSpecs[cropIndex];
+        statusText.textContent = `Membaca tulisan foto… ${spec.label} (${cropIndex + 1}/${cropSpecs.length})`;
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 20)));
+        const canvas = makeCrop(spec);
         const result = await Tesseract.recognize(canvas, 'eng', {
           logger: (m) => {
             if (m.status === 'recognizing text' && m.progress) statusText.textContent = `Membaca tulisan foto… ${Math.round(m.progress * 100)}%`;
           },
-          tessedit_pageseg_mode: '6',
-          preserve_interword_spaces: '1'
+          tessedit_pageseg_mode: '11',
+          preserve_interword_spaces: '1',
+          tessedit_char_whitelist: '0123456789.,:/-°mMabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
         });
         lastText = (result && result.data && result.data.text) || '';
         if (!foundCoords) foundCoords = parseCoordinates(lastText);

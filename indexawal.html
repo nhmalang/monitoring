@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:ital@1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="favicon-aqq.png" />
 <style>
   .vendor-wrap { max-width: 460px; margin: 0 auto; padding: 28px 20px 60px; }
   .intro { text-align: center; margin-bottom: 22px; }
@@ -73,7 +72,8 @@
 </head>
 <body>
   <header class="topbar">
-    <img src="logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
+    <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
+    <h4>Cabang Malang</h4>
     <a href="login.html" class="menu-btn" aria-label="Masuk sebagai admin">
       <span></span><span></span><span></span>
     </a>
@@ -307,11 +307,10 @@
 
       try {
         const exifData = await exifr.parse(file, ['DateTimeOriginal']);
-        if (exifData && exifData.DateTimeOriginal instanceof Date) capturedAt = exifData.DateTimeOriginal;
+        if (!capturedAt && exifData && exifData.DateTimeOriginal instanceof Date) capturedAt = exifData.DateTimeOriginal;
       } catch (e) { /* tanggal akan dicoba dari OCR jika belum tersedia */ }
 
-      // Jika OCR sudah berjalan sebelum pembacaan EXIF tanggal, pertahankan hasil OCR.
-      // (Nilai capturedAt dari OCR tidak ditimpa oleh metadata yang kosong.)
+      // Prioritas: waktu yang terbaca dari watermark OCR; EXIF hanya menjadi cadangan.
       updateSubmitState();
     }
 
@@ -385,23 +384,45 @@
       };
 
       const parsePhotoDateTime = (rawText) => {
-        let text = String(rawText || '').replace(/[|]/g, '1').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-        const months = { jan:0, januari:0, feb:1, februari:1, mar:2, maret:2, apr:3, april:3, mei:4, may:4, jun:5, juni:5, jul:6, juli:6, agu:7, ags:7, agustus:7, aug:7, sep:8, sept:8, september:8, okt:9, oktober:9, nov:10, november:10, des:11, desember:11, dec:11 };
-        // Format Open Camera Indonesia: 13 Okt 2026 13.43.27 (separator jam bisa titik atau titik dua).
-        const monthNames = Object.keys(months).join('|');
-        const re = new RegExp('\\b(\\d{1,2})\\s+(' + monthNames + ')\\s+(20\\d{2})\\s+(\\d{1,2})[.:](\\d{2})(?:[.:](\\d{2}))?\\b', 'i');
-        let m = text.match(re);
+        // Normalisasi hasil OCR: watermark Open Camera Indonesia, mis. "14 Okt 2026 16.48.48".
+        let text = String(rawText || '')
+          .replace(/[|]/g, '1')
+          .replace(/[−–—]/g, '-')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const months = {
+          jan:0, januari:0, january:0,
+          feb:1, februari:1, february:1,
+          mar:2, maret:2, march:2,
+          apr:3, april:3,
+          mei:4, may:4,
+          jun:5, juni:5, june:5,
+          jul:6, juli:6, july:6,
+          agu:7, ags:7, agustus:7, aug:7, august:7,
+          sep:8, sept:8, september:8,
+          okt:9, oktober:9, oct:9, october:9,
+          nov:10, november:10,
+          des:11, desember:11, dec:11, december:11
+        };
+        // Tanggal dengan nama bulan. Titik setelah singkatan bulan bersifat opsional.
+        const monthNames = Object.keys(months).sort((a,b) => b.length-a.length).join('|');
+        const namedDate = new RegExp('(?:^|\\D)(\\d{1,2})\\s+(' + monthNames + ')\\.?\\s+(20\\d{2})\\s+(\\d{1,2})[.:](\\d{2})(?:[.:](\\d{2}))?', 'i');
+        let m = text.match(namedDate);
         if (m) {
-          const day = Number(m[1]), month = months[m[2].toLowerCase()], year = Number(m[3]);
-          const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6] || 0);
+          const day = Number(m[1]);
+          const month = months[m[2].toLowerCase()];
+          const year = Number(m[3]);
+          const hour = Number(m[4]);
+          const minute = Number(m[5]);
+          const second = Number(m[6] || 0);
           if (day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59) {
-            // Timestamp disimpan sebagai waktu lokal yang terbaca pada watermark.
             const date = new Date(year, month, day, hour, minute, second);
             if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
           }
         }
-        // Format numerik cadangan: 13/10/2026 13:43:27 atau 13-10-2026 13.43
-        m = text.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?\b/);
+        // Format numerik: 14/10/2026 16.48.48 atau 14-10-2026 16:48:48.
+        m = text.match(/(?:^|\D)(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?/);
         if (m) {
           const day=+m[1], month=+m[2]-1, year=+m[3], hour=+m[4], minute=+m[5], second=+(m[6]||0);
           if (month>=0 && month<=11 && day>=1 && day<=31 && hour<=23 && minute<=59 && second<=59) {

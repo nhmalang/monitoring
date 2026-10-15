@@ -73,7 +73,6 @@
 <body>
   <header class="topbar">
     <img src="assets/logo_aqiqah.png" alt="Aqiqah Nurul Hayat" class="logo">
-    <h4>Cabang Malang</h4>
     <a href="login.html" class="menu-btn" aria-label="Masuk sebagai admin">
       <span></span><span></span><span></span>
     </a>
@@ -131,6 +130,7 @@
   <script src="config.js"></script>
   <script>
     let photoDataUrl = null;
+    let photoObjectUrl = null; // URL lokal ke file asli, untuk OCR tanpa mengecilkan tulisan watermark
     let coords = null;
     let capturedAt = null;
     let retryAction = requestLocation;
@@ -157,6 +157,19 @@
     galleryBtn.addEventListener('click', () => galleryInput.click());
 
     async function applySelectedPhoto(file) {
+      // Simpan URL ke file asli untuk OCR; preview/upload tetap memakai JPEG terkompresi.
+      // Ini menjaga tulisan tanggal kecil tetap tajam tanpa menyimpan Base64 asli berukuran besar.
+      if (photoObjectUrl) {
+        try { URL.revokeObjectURL(photoObjectUrl); } catch (e) {}
+        photoObjectUrl = null;
+      }
+      try {
+        if (window.URL && typeof URL.createObjectURL === 'function') {
+          photoObjectUrl = URL.createObjectURL(file);
+        }
+      } catch (e) { photoObjectUrl = null; }
+      capturedAt = null;
+      errorAlert.style.display = 'none';
       photoDataUrl = await compressImage(file);
       previewImg.src = photoDataUrl;
       previewImg.style.display = 'block';
@@ -171,6 +184,8 @@
       capturedAt = null;
       await applySelectedPhoto(file);
       requestLocation();
+      // Jalur kamera langsung juga perlu waktu pengambilan foto, bukan waktu upload.
+      await extractTimestampFromPhoto(file);
     });
 
     galleryInput.addEventListener('change', async () => {
@@ -311,9 +326,42 @@
       } catch (e) { /* tanggal akan dicoba dari OCR jika belum tersedia */ }
 
       // Prioritas: waktu yang terbaca dari watermark OCR; EXIF hanya menjadi cadangan.
+      if (!capturedAt) {
+        errorAlert.textContent = 'Tanggal dan waktu pada foto belum berhasil dibaca. Coba pilih foto asli dengan tulisan tanggal/waktu yang terlihat jelas. Laporan belum dapat dikirim agar waktu upload tidak salah dianggap sebagai waktu foto.';
+        errorAlert.style.display = 'block';
+      } else {
+        errorAlert.style.display = 'none';
+      }
       updateSubmitState();
     }
 
+    async function extractTimestampFromPhoto(file) {
+      // Jalur kamera langsung: EXIF terlebih dahulu, lalu OCR pada watermark jika perlu.
+      capturedAt = null;
+      try {
+        if (typeof exifr !== 'undefined') {
+          const exifData = await exifr.parse(file, ['DateTimeOriginal']);
+          if (exifData && exifData.DateTimeOriginal instanceof Date && !isNaN(exifData.DateTimeOriginal.getTime())) {
+            capturedAt = exifData.DateTimeOriginal;
+          }
+        }
+      } catch (e) { /* lanjut ke OCR */ }
+      if (!capturedAt) {
+        try {
+          const ocrResult = await extractPhotoText(file);
+          if (ocrResult && ocrResult.capturedAt) capturedAt = ocrResult.capturedAt;
+        } catch (e) {
+          console.warn('Pembacaan waktu foto gagal:', e);
+        }
+      }
+      if (!capturedAt) {
+        errorAlert.textContent = 'Tanggal dan waktu pengambilan belum terbaca. Periksa apakah watermark tanggal/jam terlihat jelas, lalu coba pilih foto dari galeri.';
+        errorAlert.style.display = 'block';
+      } else {
+        errorAlert.style.display = 'none';
+      }
+      updateSubmitState();
+    }
 
     async function extractPhotoText(file) {
       if (typeof Tesseract === 'undefined') {
@@ -323,7 +371,7 @@
       // Gunakan data URL yang sudah berhasil dibaca saat preview dibuat.
       // Di beberapa browser Android, membaca File yang sama untuk kedua kalinya
       // dapat gagal melalui FileReader; photoDataUrl sudah berupa JPEG yang siap diproses.
-      let imageUrl = photoDataUrl;
+      let imageUrl = photoObjectUrl || photoDataUrl;
       if (!imageUrl) {
         imageUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -339,28 +387,45 @@
         img.src = imageUrl;
       });
 
-      // Watermark GPS/tanggal selalu berada di bagian bawah foto.
-      // Simpan area crop saja dahulu; canvas dibuat satu per satu agar HP tidak
-      // perlu memproses dan menyimpan tiga gambar besar sekaligus.
+      // Watermark pada contoh pengguna berada sangat dekat tepi bawah.
+      // Crop pertama mengambil dua baris watermark dengan kontras tinggi; OCR date-line
+      // khusus jadi cadangan jika tulisan bertumpuk dengan latar foto.
       const cropSpecs = [
-        { y: 0.72, h: 0.28, label: 'bagian bawah' },
-        { y: 0.58, h: 0.42, label: 'bagian bawah lebih luas' },
-        { y: 0, h: 1, label: 'seluruh foto' }
+        { x: 0.16, y: 0.88, w: 0.84, h: 0.115, label: 'watermark kanan bawah', targetWidth: 2200, threshold: 220, psm: '6' },
+        { x: 0.40, y: 0.92, w: 0.60, h: 0.075, label: 'baris tanggal dan waktu', targetWidth: 2200, threshold: 220, psm: '7' },
+        { x: 0, y: 0.86, w: 1, h: 0.14, label: 'seluruh area bawah', targetWidth: 1800, threshold: 220, psm: '6' },
+        { x: 0, y: 0.70, w: 1, h: 0.30, label: 'bagian bawah lebih luas', targetWidth: 1500, threshold: null, psm: '6' },
+        { x: 0, y: 0, w: 1, h: 1, label: 'seluruh foto', targetWidth: 1500, threshold: null, psm: '6' }
       ];
       const makeCrop = (spec) => {
-        const sx = 0;
+        const sx = Math.floor(image.width * (spec.x || 0));
         const sy = Math.floor(image.height * spec.y);
-        const sw = image.width;
+        const sw = Math.max(1, Math.floor(image.width * spec.w));
         const sh = Math.max(1, Math.floor(image.height * spec.h));
-        // Jangan memperbesar gambar. Batasi lebar ke 1500px untuk mempercepat OCR
-        // di HP; teks watermark di bagian bawah tetap diprioritaskan.
-        const scale = Math.min(1, 1500 / sw);
+        // Untuk crop watermark kecil, boleh memperbesar area terpilih agar angka lebih terbaca.
+        const targetWidth = spec.targetWidth || 1500;
+        const scale = Math.min(2.5, targetWidth / sw);
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(sw * scale));
         canvas.height = Math.max(1, Math.round(sh * scale));
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('Browser tidak dapat menyiapkan gambar untuk OCR.');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        if (spec.threshold !== null && spec.threshold !== undefined) {
+          // Watermark putih sering berada di atas lantai/aspal terang; threshold membantu
+          // mengisolasi tulisan putih dan bayangan gelap di sekitarnya.
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const pixels = imageData.data;
+          const threshold = spec.threshold;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+            const value = gray >= threshold ? 255 : 0;
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = value;
+          }
+          ctx.putImageData(imageData, 0, 0);
+        }
         return canvas;
       };
 
@@ -384,10 +449,11 @@
       };
 
       const parsePhotoDateTime = (rawText) => {
-        // Normalisasi hasil OCR: watermark Open Camera Indonesia, mis. "14 Okt 2026 16.48.48".
         let text = String(rawText || '')
           .replace(/[|]/g, '1')
           .replace(/[−–—]/g, '-')
+          .replace(/\b0kt\b/gi, 'okt')
+          .replace(/\b0ct\b/gi, 'oct')
           .replace(/[\r\n]+/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
@@ -405,9 +471,9 @@
           nov:10, november:10,
           des:11, desember:11, dec:11, december:11
         };
-        // Tanggal dengan nama bulan. Titik setelah singkatan bulan bersifat opsional.
         const monthNames = Object.keys(months).sort((a,b) => b.length-a.length).join('|');
-        const namedDate = new RegExp('(?:^|\\D)(\\d{1,2})\\s+(' + monthNames + ')\\.?\\s+(20\\d{2})\\s+(\\d{1,2})[.:](\\d{2})(?:[.:](\\d{2}))?', 'i');
+        // Terima pemisah waktu berupa titik, titik dua, atau spasi jika OCR kehilangan tanda baca.
+        const namedDate = new RegExp('(?:^|\\D)(\\d{1,2})\\s+(' + monthNames + ')\\.?\\s+(20\\d{2})\\s+(\\d{1,2})\\s*[.: ]\\s*(\\d{2})(?:\\s*[.: ]\\s*(\\d{2}))?', 'i');
         let m = text.match(namedDate);
         if (m) {
           const day = Number(m[1]);
@@ -421,8 +487,8 @@
             if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
           }
         }
-        // Format numerik: 14/10/2026 16.48.48 atau 14-10-2026 16:48:48.
-        m = text.match(/(?:^|\D)(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?/);
+        // Format numerik Indonesia: 13/10/2026 13:43:27, 13-10-2026 13.43.27, dst.
+        m = text.match(/(?:^|\D)(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})\s*[.: ]\s*(\d{2})(?:\s*[.: ]\s*(\d{2}))?/);
         if (m) {
           const day=+m[1], month=+m[2]-1, year=+m[3], hour=+m[4], minute=+m[5], second=+(m[6]||0);
           if (month>=0 && month<=11 && day>=1 && day<=31 && hour<=23 && minute<=59 && second<=59) {
@@ -445,7 +511,7 @@
           logger: (m) => {
             if (m.status === 'recognizing text' && m.progress) statusText.textContent = `Membaca tulisan foto… ${Math.round(m.progress * 100)}%`;
           },
-          tessedit_pageseg_mode: '6',
+          tessedit_pageseg_mode: spec.psm || '6',
           preserve_interword_spaces: '1'
         });
         lastText = (result && result.data && result.data.text) || '';
@@ -458,11 +524,18 @@
     }
 
     function updateSubmitState() {
-      submitBtn.disabled = !(photoDataUrl && coords);
+      // Jangan izinkan laporan dikirim jika waktu pengambilan foto belum terbaca.
+      submitBtn.disabled = !(photoDataUrl && coords && capturedAt instanceof Date && !isNaN(capturedAt.getTime()));
     }
 
     submitBtn.addEventListener('click', async () => {
       errorAlert.style.display = 'none';
+      if (!(capturedAt instanceof Date) || isNaN(capturedAt.getTime())) {
+        errorAlert.textContent = 'Tanggal dan waktu pada foto belum terbaca. Silakan pilih foto kembali; waktu upload tidak akan digunakan sebagai pengganti.';
+        errorAlert.style.display = 'block';
+        updateSubmitState();
+        return;
+      }
       submitBtn.disabled = true;
       submitBtn.textContent = 'Mengirim…';
       try {
@@ -493,6 +566,10 @@
 
     resetBtn.addEventListener('click', () => {
       photoDataUrl = null;
+      if (photoObjectUrl) {
+        try { URL.revokeObjectURL(photoObjectUrl); } catch (e) {}
+        photoObjectUrl = null;
+      }
       coords = null;
       capturedAt = null;
       previewImg.style.display = 'none';

@@ -41,6 +41,9 @@
   .map-link { display: block; margin-top: 4px; padding: 2px 0; background: none; border: none; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--brown-900); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .map-link:hover { color: var(--gold-dark); }
   .map-link:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
+  .map-popup { font-family: 'Nunito', -apple-system, sans-serif; text-align: center; }
+  .map-popup-time { font-size: 13px; font-weight: 700; color: var(--text); }
+  .map-popup-btn { margin-top: 8px; padding: 6px 14px; font-size: 13px; }
 
   .filtered-fee-row { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
   .filtered-fee-row strong { color: var(--brown-900); font-size: 15px; }
@@ -70,7 +73,7 @@
     position: fixed;
     inset: 0;
     background: rgba(20, 12, 8, 0.85);
-    z-index: 1000;
+    z-index: 2000;
     align-items: center;
     justify-content: center;
     padding: 24px;
@@ -220,13 +223,35 @@
       markerLayer = L.layerGroup().addTo(map);
     }
 
+    function photoCaption(r) {
+      const d = new Date(r.timestamp);
+      return d.toLocaleDateString('id-ID', { dateStyle: 'long' }) + ' · ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Isi popup pin: waktu laporan + tombol yang membuka popup foto ukuran penuh.
+    function buildMapPopup(r) {
+      const box = document.createElement('div');
+      box.className = 'map-popup';
+      const time = document.createElement('div');
+      time.className = 'map-popup-time';
+      time.textContent = photoCaption(r);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary map-popup-btn';
+      btn.textContent = 'Lihat foto';
+      btn.addEventListener('click', () => openPhotoModal(r.fotoUrl, photoCaption(r)));
+      box.appendChild(time);
+      box.appendChild(btn);
+      return box;
+    }
+
     function renderMap(reports) {
       markerLayer.clearLayers();
       markersById = {};
       const points = reports.filter(r => r.latitude && r.longitude);
       points.forEach(r => {
         markersById[r.id] = L.marker([r.latitude, r.longitude])
-          .bindPopup(new Date(r.timestamp).toLocaleString('id-ID'))
+          .bindPopup(buildMapPopup(r), { minWidth: 150 })
           .addTo(markerLayer);
       });
       if (points.length) {
@@ -300,7 +325,7 @@
           </td>
           <td class="actionCell"></td>
         `;
-        const caption = d.toLocaleDateString('id-ID', { dateStyle: 'long' }) + ' · ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const caption = photoCaption(r);
         const thumbImg = tr.querySelector('.thumb img');
         thumbImg.addEventListener('click', () => openPhotoModal(r.fotoUrl, caption));
         thumbImg.addEventListener('keydown', (e) => {

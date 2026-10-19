@@ -37,6 +37,10 @@
   .verify-btn { padding: 7px 14px; font-size: 13px; }
   .btn-text-danger { background: none; border: none; color: var(--danger); padding: 8px 4px; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; }
   .warn-nearby { font-size: 11px; color: var(--danger); margin-top: 4px; max-width: 160px; }
+  .coord-cell { white-space: nowrap; }
+  .map-link { display: block; margin-top: 4px; padding: 2px 0; background: none; border: none; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--brown-900); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .map-link:hover { color: var(--gold-dark); }
+  .map-link:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
 
   .filtered-fee-row { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
   .filtered-fee-row strong { color: var(--brown-900); font-size: 15px; }
@@ -205,6 +209,7 @@
 
     let allReports = [];
     let map, markerLayer;
+    let markersById = {};
 
     function initMap() {
       map = L.map('map').setView([-7.98, 112.63], 12);
@@ -217,15 +222,28 @@
 
     function renderMap(reports) {
       markerLayer.clearLayers();
+      markersById = {};
       const points = reports.filter(r => r.latitude && r.longitude);
       points.forEach(r => {
-        L.marker([r.latitude, r.longitude])
+        markersById[r.id] = L.marker([r.latitude, r.longitude])
           .bindPopup(new Date(r.timestamp).toLocaleString('id-ID'))
           .addTo(markerLayer);
       });
       if (points.length) {
         map.fitBounds(L.latLngBounds(points.map(r => [r.latitude, r.longitude])), { padding: [24, 24] });
       }
+    }
+
+    // Gulir ke peta, terbang ke titik laporan itu, lalu buka popup-nya.
+    function focusOnMap(id) {
+      const marker = markersById[id];
+      if (!marker) return;
+      const target = marker.getLatLng();
+      document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const alreadyThere = map.getZoom() === 18 && map.getCenter().distanceTo(target) < 1;
+      if (alreadyThere) { marker.openPopup(); return; }
+      map.once('moveend', () => marker.openPopup());
+      map.flyTo(target, 18, { duration: 0.8 });
     }
 
     function renderProgress(count, target) {
@@ -275,7 +293,7 @@
           <td class="thumb"><img src="${r.fotoUrl}" alt="Foto banner, klik untuk ukuran penuh" loading="lazy" tabindex="0" role="button"></td>
           <td>${d.toLocaleDateString('id-ID')}</td>
           <td>${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
-          <td>${r.latitude && r.longitude ? Number(r.latitude).toFixed(5) + ', ' + Number(r.longitude).toFixed(5) : '—'}</td>
+          <td class="coord-cell">${r.latitude && r.longitude ? Number(r.latitude).toFixed(5) + ', ' + Number(r.longitude).toFixed(5) : '—'}</td>
           <td>
             ${r.verified ? '<span class="badge-verified">✓ Rp ' + formatRupiah(r.fee) + '</span>' : '<span class="badge-unverified">Belum diverifikasi</span>'}
             ${nearby ? '<div class="warn-nearby">⚠ Dekat laporan lain yang sudah diverifikasi (' + new Date(nearby.timestamp).toLocaleDateString('id-ID') + ')</div>' : ''}
@@ -288,6 +306,14 @@
         thumbImg.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPhotoModal(r.fotoUrl, caption); }
         });
+        if (r.latitude && r.longitude) {
+          const mapBtn = document.createElement('button');
+          mapBtn.type = 'button';
+          mapBtn.className = 'map-link';
+          mapBtn.textContent = 'Lihat di peta';
+          mapBtn.addEventListener('click', () => focusOnMap(r.id));
+          tr.querySelector('.coord-cell').appendChild(mapBtn);
+        }
         const btn = document.createElement('button');
         btn.className = r.verified ? 'btn-text-danger' : 'btn btn-primary verify-btn';
         btn.textContent = r.verified ? 'Batalkan' : 'Verifikasi';

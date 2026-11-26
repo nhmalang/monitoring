@@ -51,6 +51,19 @@
   .status-dot.pulsing { animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
+  .location-detail {
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--brown-200);
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin: -12px 0 18px;
+    line-height: 1.45;
+  }
+  .location-detail strong { color: var(--brown-700); }
+
   .retry-row { text-align: center; margin-bottom: 20px; }
   .retry-row .btn { padding: 9px 20px; font-size: 14px; }
 
@@ -98,18 +111,20 @@
       <input type="file" id="fileInput" accept="image/*" capture="environment">
       <input type="file" id="galleryInput" accept="image/*">
 
-      <div class="gallery-row">
-        <button type="button" class="btn-text" id="galleryBtn">Atau upload foto dari galeri</button>
-      </div>
-
       <div class="status-row">
         <span class="status-dot pulsing" id="statusDot"></span>
         <span id="statusText">Mengambil lokasi…</span>
       </div>
+      <div class="location-detail" id="locationDetail" style="display:none;"></div>
+
       <div class="retry-row" id="retryLocationRow" style="display:none;">
         <button class="btn btn-outline" id="retryLocationBtn" type="button">Coba ambil lokasi lagi</button>
       </div>
 
+      <div class="gallery-row">
+        <button type="button" class="btn-text" id="galleryBtn">Atau upload foto dari galeri</button>
+      </div>      
+      
       <div class="submit-row">
         <button class="btn btn-primary" id="submitBtn" disabled>Kirim laporan</button>
       </div>
@@ -144,6 +159,7 @@
     const galleryBtn = document.getElementById('galleryBtn');
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
+    const locationDetail = document.getElementById('locationDetail');
     const submitBtn = document.getElementById('submitBtn');
     const errorAlert = document.getElementById('errorAlert');
     const formView = document.getElementById('formView');
@@ -156,6 +172,38 @@
     captureZone.addEventListener('click', () => fileInput.click());
     captureZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
     galleryBtn.addEventListener('click', () => galleryInput.click());
+
+    async function showLocationDetail(lat, lng) {
+      locationDetail.style.display = 'block';
+      locationDetail.innerHTML = `
+        <div><strong>Koordinat:</strong> ${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}</div>
+        <div id="addressLine"><strong>Alamat:</strong> Memuat alamat…</div>
+      `;
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=id`);
+        const data = await res.json();
+        const addressLine = document.getElementById('addressLine');
+        if (!addressLine) return;
+
+        if (data && data.display_name) {
+          const alamatSingkat = data.display_name.replace(/,\s*Indonesia$/i, '');
+          addressLine.innerHTML = `<strong>Alamat:</strong> ${alamatSingkat}`;
+        } else {
+          addressLine.innerHTML = `<strong>Alamat:</strong> Alamat tidak ditemukan`;
+        }
+      } catch (e) {
+        const addressLine = document.getElementById('addressLine');
+        if (addressLine) {
+          addressLine.innerHTML = `<strong>Alamat:</strong> Gagal memuat alamat`;
+        }
+      }
+    }
+
+    function hideLocationDetail() {
+      locationDetail.style.display = 'none';
+      locationDetail.innerHTML = '';
+    }
 
     async function applySelectedPhoto(file) {
       photoDataUrl = await compressImage(file);
@@ -204,6 +252,7 @@
 
     function requestLocation() {
       coords = null;
+      hideLocationDetail();
       updateSubmitState();
       retryLocationRow.style.display = 'none';
       statusDot.className = 'status-dot pulsing';
@@ -221,6 +270,7 @@
           statusDot.classList.remove('pulsing');
           statusDot.classList.add('ready');
           statusText.textContent = 'Lokasi ditemukan';
+          showLocationDetail(coords.lat, coords.lng);
           updateSubmitState();
         },
         () => {
@@ -239,6 +289,7 @@
     async function extractLocationFromExif(file) {
       coords = null;
       capturedAt = null;
+      hideLocationDetail();
       retryLocationRow.style.display = 'none';
       statusDot.className = 'status-dot pulsing';
       statusText.textContent = 'Membaca lokasi dari foto…';
@@ -263,14 +314,10 @@
 
       let locationSource = 'EXIF';
       let ocrResult = null;
-      // Tampilkan status sebelum pemuatan worker OCR; di HP proses pemuatan dapat
-      // berlangsung sebelum callback progress Tesseract pertama dipanggil.
       statusDot.className = 'status-dot pulsing';
       statusText.textContent = 'Membaca tulisan foto… menyiapkan OCR';
-      // Paksa browser menggambar status sebelum pekerjaan OCR yang berat dimulai.
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30)));
-      // OCR juga dijalankan bila tanggal EXIF tidak ada, agar tanggal/jam yang
-      // tercetak oleh Open Camera dapat digunakan meskipun GPS EXIF tersedia.
+
       try {
         ocrResult = await extractPhotoText(file);
         if (!gpsFound && ocrResult && ocrResult.coords) {
@@ -295,6 +342,7 @@
         statusText.textContent = locationSource === 'EXIF'
           ? 'Lokasi dari metadata foto ditemukan'
           : 'Koordinat terbaca dari tulisan foto (OCR)';
+        showLocationDetail(coords.lat, coords.lng);
       } else {
         statusDot.classList.remove('pulsing');
         statusDot.classList.add('warn');
@@ -311,20 +359,14 @@
         if (exifData && exifData.DateTimeOriginal instanceof Date) capturedAt = exifData.DateTimeOriginal;
       } catch (e) { /* tanggal akan dicoba dari OCR jika belum tersedia */ }
 
-      // Jika OCR sudah berjalan sebelum pembacaan EXIF tanggal, pertahankan hasil OCR.
-      // (Nilai capturedAt dari OCR tidak ditimpa oleh metadata yang kosong.)
       updateSubmitState();
     }
-
 
     async function extractPhotoText(file) {
       if (typeof Tesseract === 'undefined') {
         throw new Error('Pustaka OCR tidak termuat. Periksa koneksi internet/CDN.');
       }
 
-      // Gunakan data URL yang sudah berhasil dibaca saat preview dibuat.
-      // Di beberapa browser Android, membaca File yang sama untuk kedua kalinya
-      // dapat gagal melalui FileReader; photoDataUrl sudah berupa JPEG yang siap diproses.
       let imageUrl = photoDataUrl;
       if (!imageUrl) {
         imageUrl = await new Promise((resolve, reject) => {
@@ -341,20 +383,18 @@
         img.src = imageUrl;
       });
 
-      // Watermark Open Camera pada foto pengguna berada di kanan bawah.
-      // Dahulukan crop kanan-bawah, lalu perluas area hanya jika hasil belum lengkap.
+      // Prioritaskan area KIRI BAWAH tempat informasi Work Report & Koordinat berada
       const cropSpecs = [
-        { x: 0.22, y: 0.70, w: 0.78, h: 0.30, label: 'kanan bawah' },
-        { x: 0.12, y: 0.56, w: 0.88, h: 0.44, label: 'kanan bawah lebih luas' },
-        { x: 0, y: 0.56, w: 1, h: 0.44, label: 'seluruh bagian bawah' },
-        { x: 0, y: 0, w: 1, h: 1, label: 'seluruh foto' }
+        { x: 0, y: 0.60, w: 0.72, h: 0.40, label: 'kiri bawah' },
+        { x: 0, y: 0.50, w: 0.85, h: 0.50, label: 'kiri bawah lebih luas' },
+        { x: 0, y: 0.55, w: 1, h: 0.45, label: 'seluruh bagian bawah' },
+        //{ x: 0, y: 0, w: 1, h: 1, label: 'seluruh foto' }
       ];
       const makeCrop = (spec) => {
         const sx = Math.floor(image.width * (spec.x || 0));
         const sy = Math.floor(image.height * spec.y);
         const sw = Math.max(1, Math.floor(image.width * spec.w));
         const sh = Math.max(1, Math.floor(image.height * spec.h));
-        // Batasi lebar agar tetap ringan di HP. Jangan memperbesar gambar.
         const scale = Math.min(1, 1500 / sw);
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(sw * scale));
@@ -362,7 +402,7 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Browser tidak dapat menyiapkan gambar untuk OCR.');
         ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-        // Kontras ringan membantu tulisan putih di atas watermark gelap.
+
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const pixels = imageData.data;
         for (let i = 0; i < pixels.length; i += 4) {
@@ -396,7 +436,6 @@
       const parsePhotoDateTime = (rawText) => {
         let text = String(rawText || '').replace(/[|]/g, '1').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
         const months = { jan:0, januari:0, feb:1, februari:1, mar:2, maret:2, apr:3, april:3, mei:4, may:4, jun:5, juni:5, jul:6, juli:6, agu:7, ags:7, agustus:7, aug:7, sep:8, sept:8, september:8, okt:9, oktober:9, nov:10, november:10, des:11, desember:11, dec:11 };
-        // Format Open Camera Indonesia: 13 Okt 2026 13.43.27 (separator jam bisa titik atau titik dua).
         const monthNames = Object.keys(months).join('|');
         const re = new RegExp('\\b(\\d{1,2})\\s+(' + monthNames + ')\\s+(20\\d{2})\\s+(\\d{1,2})[.:](\\d{2})(?:[.:](\\d{2}))?\\b', 'i');
         let m = text.match(re);
@@ -404,12 +443,10 @@
           const day = Number(m[1]), month = months[m[2].toLowerCase()], year = Number(m[3]);
           const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6] || 0);
           if (day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59) {
-            // Timestamp disimpan sebagai waktu lokal yang terbaca pada watermark.
             const date = new Date(year, month, day, hour, minute, second);
             if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
           }
         }
-        // Format numerik cadangan: 13/10/2026 13:43:27 atau 13-10-2026 13.43
         m = text.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?\b/);
         if (m) {
           const day=+m[1], month=+m[2]-1, year=+m[3], hour=+m[4], minute=+m[5], second=+(m[6]||0);
@@ -484,6 +521,7 @@
       photoDataUrl = null;
       coords = null;
       capturedAt = null;
+      hideLocationDetail();
       previewImg.style.display = 'none';
       previewImg.src = '';
       capturePlaceholder.style.display = 'block';

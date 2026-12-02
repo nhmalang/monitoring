@@ -28,13 +28,27 @@
   .fee-amount { font-size: 22px; font-weight: 800; color: var(--brown-900); line-height: 1.15; }
   .fee-label { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
 
-  .badge-verified, .badge-unverified {
+  .badge-verified, .badge-verified-large, .badge-unverified {
     display: inline-block; padding: 4px 10px; border-radius: 999px;
     font-size: 12px; font-weight: 700; white-space: nowrap;
   }
-  .badge-verified { background: var(--success-bg); color: var(--success); }
+  .badge-verified { background: #e0f2fe; color: #0369a1; }
+  .badge-verified-large { background: #fee2e2; color: #b91c1c; }
   .badge-unverified { background: var(--brown-100); color: var(--text-muted); }
-  .verify-btn { padding: 7px 14px; font-size: 13px; }
+
+  .action-group { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .fee-select {
+    padding: 6px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: inherit;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--white);
+    color: var(--brown-900);
+    cursor: pointer;
+  }
+  .verify-btn { padding: 7px 14px; font-size: 13px; white-space: nowrap; }
   .btn-text-danger { background: none; border: none; color: var(--danger); padding: 8px 4px; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; }
   .warn-nearby { font-size: 11px; color: var(--danger); margin-top: 4px; max-width: 160px; }
   .coord-cell { white-space: nowrap; }
@@ -43,7 +57,21 @@
   .map-link:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
   .map-popup { font-family: 'Nunito', -apple-system, sans-serif; text-align: center; }
   .map-popup-time { font-size: 13px; font-weight: 700; color: var(--text); }
+  .map-popup-price { font-size: 11.5px; font-weight: 800; margin-top: 4px; }
   .map-popup-btn { margin-top: 8px; padding: 6px 14px; font-size: 13px; }
+
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
 
   .filtered-fee-row { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
   .filtered-fee-row strong { color: var(--brown-900); font-size: 15px; }
@@ -56,6 +84,15 @@
   .filter-row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
   .filter-row .field { margin-bottom: 0; }
   .filter-row .field label { margin-bottom: 4px; }
+  .filter-row select {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--white);
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text);
+  }
 
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; padding: 10px 8px; color: var(--text-muted); font-size: 12px; font-weight: 700; border-bottom: 1.5px solid var(--border); white-space: nowrap; }
@@ -146,6 +183,7 @@
     <h2 class="section-title">Peta lokasi pemasangan</h2>
     <div class="card panel">
       <div id="map"></div>
+      <div class="map-legend" id="mapLegend"></div>
     </div>
 
     <h2 class="section-title">Data laporan</h2>
@@ -159,6 +197,10 @@
           <label for="dateTo">Sampai tanggal</label>
           <input type="date" id="dateTo">
         </div>
+        <div class="field">
+          <label for="priceFilter">Filter harga</label>
+          <select id="priceFilter"></select>
+        </div>
         <button class="btn btn-outline" id="clearFilterBtn" type="button" style="padding:10px 18px; font-size:14px;">Hapus filter</button>
         <button class="btn btn-outline" id="exportBtn" style="padding:10px 18px; font-size:14px;">Unduh CSV</button>
       </div>
@@ -166,7 +208,7 @@
       <div class="table-scroll">
         <table id="reportTable">
           <thead>
-            <tr><th>Foto</th><th>Tanggal</th><th>Waktu</th><th>Koordinat</th><th>Status</th><th>Aksi</th></tr>
+            <tr><th>Foto</th><th>Tanggal</th><th>Waktu</th><th>Koordinat</th><th>Status & Harga</th><th>Aksi</th></tr>
           </thead>
           <tbody id="reportBody"></tbody>
         </table>
@@ -183,6 +225,19 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="config.js"></script>
   <script>
+    // =========================================================
+    // PENGATURAN HARGA BANNER & WARNA PIN PETA (NH MALANG)
+    // =========================================================
+    const HARGA_STANDAR = 3800;
+    const HARGA_BESAR   = 35000; // Ubah angka ini jika tarif banner besar berbeda
+
+    const PIN_COLORS = {
+      unverified: '#78716c', // Abu-abu (Belum diverifikasi)
+      standar:    '#f5970a', // Orange (Banner Standar)
+      besar:      '#02b1c4'  // Tosca (Banner Besar)
+    };
+    // =========================================================
+
     const token = sessionStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
     document.getElementById('usernameLabel').textContent = sessionStorage.getItem('username') || '';
@@ -192,13 +247,44 @@
       window.location.href = 'login.html';
     });
 
+    function formatRupiah(n) {
+      return Number(n || 0).toLocaleString('id-ID');
+    }
+
+    function initPriceUI() {
+      const priceFilter = document.getElementById('priceFilter');
+      priceFilter.innerHTML = `
+        <option value="all">Semua harga</option>
+        <option value="unverified">Belum diverifikasi (Rp 0)</option>
+        <option value="standar">Banner Standar (Rp ${formatRupiah(HARGA_STANDAR)})</option>
+        <option value="besar">Banner Besar (Rp ${formatRupiah(HARGA_BESAR)})</option>
+      `;
+
+      const mapLegend = document.getElementById('mapLegend');
+      mapLegend.innerHTML = `
+        <div class="legend-item"><span class="legend-dot" style="background:${PIN_COLORS.unverified};"></span>Belum diverifikasi</div>
+        <div class="legend-item"><span class="legend-dot" style="background:${PIN_COLORS.standar};"></span>Banner Standar (Rp ${formatRupiah(HARGA_STANDAR)})</div>
+        <div class="legend-item"><span class="legend-dot" style="background:${PIN_COLORS.besar};"></span>Banner Besar (Rp ${formatRupiah(HARGA_BESAR)})</div>
+      `;
+    }
+
+    function toDriveImage(url) {
+      if (!url) return '';
+      const match = String(url).match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]+)/);
+      if (match && match[1]) {
+        return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1000`;
+      }
+      return url;
+    }
+
     const photoModal = document.getElementById('photoModal');
     const photoModalImg = document.getElementById('photoModalImg');
     const photoModalCaption = document.getElementById('photoModalCaption');
     const photoModalClose = document.getElementById('photoModalClose');
 
     function openPhotoModal(url, caption) {
-      photoModalImg.src = url;
+      photoModalImg.referrerPolicy = 'no-referrer';
+      photoModalImg.src = toDriveImage(url);
       photoModalCaption.textContent = caption || '';
       photoModal.classList.add('open');
     }
@@ -214,6 +300,24 @@
     let map, markerLayer;
     let markersById = {};
 
+    function getPinCategory(r) {
+      if (!r.verified || !Number(r.fee)) return 'unverified';
+      return Number(r.fee) > HARGA_STANDAR ? 'besar' : 'standar';
+    }
+
+    function createColoredPin(color) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="32" height="32">
+        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>
+      </svg>`;
+      return L.divIcon({
+        className: '',
+        html: svg,
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+        popupAnchor: [0, -30]
+      });
+    }
+
     function initMap() {
       map = L.map('map').setView([-7.98, 112.63], 12);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -228,19 +332,35 @@
       return d.toLocaleDateString('id-ID', { dateStyle: 'long' }) + ' · ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     }
 
-    // Isi popup pin: waktu laporan + tombol yang membuka popup foto ukuran penuh.
+    // Isi popup pin: waktu laporan, kategori harga, + tombol popup foto ukuran penuh.
     function buildMapPopup(r) {
       const box = document.createElement('div');
       box.className = 'map-popup';
+
       const time = document.createElement('div');
       time.className = 'map-popup-time';
       time.textContent = photoCaption(r);
+
+      const priceInfo = document.createElement('div');
+      priceInfo.className = 'map-popup-price';
+      const cat = getPinCategory(r);
+      priceInfo.style.color = PIN_COLORS[cat];
+      if (cat === 'besar') {
+        priceInfo.textContent = `Banner Besar · Rp ${formatRupiah(r.fee)}`;
+      } else if (cat === 'standar') {
+        priceInfo.textContent = `Banner Standar · Rp ${formatRupiah(r.fee)}`;
+      } else {
+        priceInfo.textContent = 'Belum diverifikasi';
+      }
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-primary map-popup-btn';
       btn.textContent = 'Lihat foto';
       btn.addEventListener('click', () => openPhotoModal(r.fotoUrl, photoCaption(r)));
+
       box.appendChild(time);
+      box.appendChild(priceInfo);
       box.appendChild(btn);
       return box;
     }
@@ -250,8 +370,10 @@
       markersById = {};
       const points = reports.filter(r => r.latitude && r.longitude);
       points.forEach(r => {
-        markersById[r.id] = L.marker([r.latitude, r.longitude])
-          .bindPopup(buildMapPopup(r), { minWidth: 150 })
+        const cat = getPinCategory(r);
+        const icon = createColoredPin(PIN_COLORS[cat]);
+        markersById[r.id] = L.marker([r.latitude, r.longitude], { icon })
+          .bindPopup(buildMapPopup(r), { minWidth: 160 })
           .addTo(markerLayer);
       });
       if (points.length) {
@@ -279,10 +401,6 @@
 
       const circumference = 314;
       document.getElementById('progressCircle').style.strokeDashoffset = circumference - (circumference * pct / 100);
-    }
-
-    function formatRupiah(n) {
-      return Number(n || 0).toLocaleString('id-ID');
     }
 
     function distanceMeters(lat1, lon1, lat2, lon2) {
@@ -314,13 +432,17 @@
         const d = new Date(r.timestamp);
         const tr = document.createElement('tr');
         const nearby = !r.verified ? findNearbyVerified(r) : null;
+        const isLarge = r.verified && Number(r.fee) > HARGA_STANDAR;
+        const badgeClass = isLarge ? 'badge-verified-large' : 'badge-verified';
+        const sizeLabel = isLarge ? ' · Besar' : ' · Standar';
+
         tr.innerHTML = `
-          <td class="thumb"><img src="${r.fotoUrl}" alt="Foto banner, klik untuk ukuran penuh" loading="lazy" tabindex="0" role="button"></td>
+          <td class="thumb"><img src="${toDriveImage(r.fotoUrl)}" referrerpolicy="no-referrer" alt="Foto banner, klik untuk ukuran penuh" loading="lazy" tabindex="0" role="button"></td>
           <td>${d.toLocaleDateString('id-ID')}</td>
           <td>${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
           <td class="coord-cell">${r.latitude && r.longitude ? Number(r.latitude).toFixed(5) + ', ' + Number(r.longitude).toFixed(5) : '—'}</td>
           <td>
-            ${r.verified ? '<span class="badge-verified">✓ Rp ' + formatRupiah(r.fee) + '</span>' : '<span class="badge-unverified">Belum diverifikasi</span>'}
+            ${r.verified ? `<span class="${badgeClass}">✓ Rp ${formatRupiah(r.fee)}${sizeLabel}</span>` : '<span class="badge-unverified">Belum diverifikasi</span>'}
             ${nearby ? '<div class="warn-nearby">⚠ Dekat laporan lain yang sudah diverifikasi (' + new Date(nearby.timestamp).toLocaleDateString('id-ID') + ')</div>' : ''}
           </td>
           <td class="actionCell"></td>
@@ -339,11 +461,36 @@
           mapBtn.addEventListener('click', () => focusOnMap(r.id));
           tr.querySelector('.coord-cell').appendChild(mapBtn);
         }
-        const btn = document.createElement('button');
-        btn.className = r.verified ? 'btn-text-danger' : 'btn btn-primary verify-btn';
-        btn.textContent = r.verified ? 'Batalkan' : 'Verifikasi';
-        btn.addEventListener('click', () => toggleVerify(r.id, !r.verified, btn));
-        tr.querySelector('.actionCell').appendChild(btn);
+
+        const actionCell = tr.querySelector('.actionCell');
+        if (!r.verified) {
+          const group = document.createElement('div');
+          group.className = 'action-group';
+
+          const select = document.createElement('select');
+          select.className = 'fee-select';
+          select.setAttribute('aria-label', 'Pilih ukuran/harga banner');
+          select.innerHTML = `
+            <option value="${HARGA_STANDAR}">Standar (Rp ${formatRupiah(HARGA_STANDAR)})</option>
+            <option value="${HARGA_BESAR}">Besar (Rp ${formatRupiah(HARGA_BESAR)})</option>
+          `;
+
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-primary verify-btn';
+          btn.textContent = 'Verifikasi';
+          btn.addEventListener('click', () => toggleVerify(r.id, true, btn, Number(select.value), select));
+
+          group.appendChild(select);
+          group.appendChild(btn);
+          actionCell.appendChild(group);
+        } else {
+          const btn = document.createElement('button');
+          btn.className = 'btn-text-danger';
+          btn.textContent = 'Batalkan';
+          btn.addEventListener('click', () => toggleVerify(r.id, false, btn, 0, null));
+          actionCell.appendChild(btn);
+        }
+
         tbody.appendChild(tr);
       });
     }
@@ -351,9 +498,20 @@
     function getFiltered() {
       const from = document.getElementById('dateFrom').value;
       const to = document.getElementById('dateTo').value;
+      const priceVal = document.getElementById('priceFilter').value;
+
       let filtered = allReports;
       if (from) filtered = filtered.filter(r => new Date(r.timestamp) >= new Date(from));
       if (to) filtered = filtered.filter(r => new Date(r.timestamp) <= new Date(to + 'T23:59:59'));
+
+      if (priceVal === 'unverified') {
+        filtered = filtered.filter(r => !r.verified || !Number(r.fee));
+      } else if (priceVal === 'standar') {
+        filtered = filtered.filter(r => r.verified && Number(r.fee) > 0 && Number(r.fee) <= HARGA_STANDAR);
+      } else if (priceVal === 'besar') {
+        filtered = filtered.filter(r => r.verified && Number(r.fee) > HARGA_STANDAR);
+      }
+
       return filtered;
     }
 
@@ -365,7 +523,7 @@
     }
 
     function renderFilteredFee(filtered) {
-      const total = filtered.reduce((sum, r) => sum + (r.fee || 0), 0);
+      const total = filtered.reduce((sum, r) => sum + (Number(r.fee) || 0), 0);
       document.getElementById('filteredFeeAmount').textContent = 'Rp ' + formatRupiah(total);
     }
 
@@ -373,31 +531,36 @@
       const now = new Date();
       return allReports
         .filter(r => { const d = new Date(r.timestamp); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); })
-        .reduce((sum, r) => sum + (r.fee || 0), 0);
+        .reduce((sum, r) => sum + (Number(r.fee) || 0), 0);
     }
 
     function renderTotalFee() {
       document.getElementById('totalFeeAmount').textContent = 'Rp ' + formatRupiah(computeMonthlyTotalFee());
     }
 
-    async function toggleVerify(id, verified, btn) {
+    async function toggleVerify(id, verified, btn, fee, selectEl) {
       btn.disabled = true;
+      if (selectEl) selectEl.disabled = true;
       const originalText = btn.textContent;
       btn.textContent = 'Memproses…';
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'verifyReport', token, id, verified })
+          body: JSON.stringify({ action: 'verifyReport', token, id, verified, fee })
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error);
         const report = allReports.find(r => r.id === id);
-        if (report) { report.verified = data.verified; report.fee = data.fee; }
+        if (report) {
+          report.verified = data.verified;
+          report.fee = verified ? (Number(data.fee) || fee) : 0;
+        }
         applyFilter();
         renderTotalFee();
       } catch (err) {
         btn.disabled = false;
+        if (selectEl) selectEl.disabled = false;
         btn.textContent = originalText;
         alert('Gagal memperbarui verifikasi: ' + err.message);
       }
@@ -405,19 +568,22 @@
 
     document.getElementById('dateFrom').addEventListener('change', applyFilter);
     document.getElementById('dateTo').addEventListener('change', applyFilter);
+    document.getElementById('priceFilter').addEventListener('change', applyFilter);
 
     document.getElementById('clearFilterBtn').addEventListener('click', () => {
       document.getElementById('dateFrom').value = '';
       document.getElementById('dateTo').value = '';
+      document.getElementById('priceFilter').value = 'all';
       applyFilter();
     });
 
     document.getElementById('exportBtn').addEventListener('click', () => {
       const rows = getFiltered();
-      let csv = 'Tanggal,Waktu,Latitude,Longitude,URL Foto,Terverifikasi,Biaya\n';
+      let csv = 'Tanggal,Waktu,Latitude,Longitude,URL Foto,Terverifikasi,Ukuran,Biaya\n';
       rows.forEach(r => {
         const d = new Date(r.timestamp);
-        csv += `${d.toLocaleDateString('id-ID')},${d.toLocaleTimeString('id-ID')},${r.latitude || ''},${r.longitude || ''},${r.fotoUrl},${r.verified ? 'Ya' : 'Tidak'},${r.fee || 0}\n`;
+        const ukuran = !r.verified ? '-' : (Number(r.fee) > HARGA_STANDAR ? 'Besar' : 'Standar');
+        csv += `${d.toLocaleDateString('id-ID')},${d.toLocaleTimeString('id-ID')},${r.latitude || ''},${r.longitude || ''},${r.fotoUrl},${r.verified ? 'Ya' : 'Tidak'},${ukuran},${r.fee || 0}\n`;
       });
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
       const a = document.createElement('a');
@@ -485,6 +651,7 @@
       }
     }
 
+    initPriceUI();
     initMap();
     loadReports();
     loadPendingUsers();

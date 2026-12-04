@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon-aqq.png" />
 <style>
-  .dash-wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+  .dash-wrap { max-width: 1140px; margin: 0 auto; padding: 24px 20px 60px; }
   .topbar .right { display: flex; align-items: center; gap: 14px; }
   .topbar .username { font-size: 14px; color: var(--text-muted); }
 
@@ -29,12 +29,15 @@
   .fee-label { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
 
   .badge-verified, .badge-verified-large, .badge-unverified {
-    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
     font-size: 12px; font-weight: 700; white-space: nowrap;
   }
-  .badge-verified { background: #e0f2fe; color: #0369a1; }
-  .badge-verified-large { background: #fee2e2; color: #b91c1c; }
+  /* Banner Standar = Kuning/Emas (sama dengan pin Standar) */
+  .badge-verified { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  /* Banner Besar = Biru (sama dengan pin Besar) */
+  .badge-verified-large { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
   .badge-unverified { background: var(--brown-100); color: var(--text-muted); }
+  .badge-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
   .action-group { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
   .fee-select {
@@ -51,7 +54,10 @@
   .verify-btn { padding: 7px 14px; font-size: 13px; white-space: nowrap; }
   .btn-text-danger { background: none; border: none; color: var(--danger); padding: 8px 4px; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; }
   .warn-nearby { font-size: 11px; color: var(--danger); margin-top: 4px; max-width: 160px; }
+  .num-cell { text-align: center; font-weight: 700; color: var(--text-muted); width: 38px; white-space: nowrap; }
   .coord-cell { white-space: nowrap; }
+  .addr-cell { min-width: 190px; max-width: 260px; font-size: 13px; line-height: 1.4; color: var(--text); white-space: normal; }
+  .addr-loading { color: var(--text-muted); font-style: italic; font-size: 12px; }
   .map-link { display: block; margin-top: 4px; padding: 2px 0; background: none; border: none; font-family: inherit; font-size: 12px; font-weight: 700; color: var(--brown-900); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .map-link:hover { color: var(--gold-dark); }
   .map-link:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
@@ -208,7 +214,16 @@
       <div class="table-scroll">
         <table id="reportTable">
           <thead>
-            <tr><th>Foto</th><th>Tanggal</th><th>Waktu</th><th>Koordinat</th><th>Status & Harga</th><th>Aksi</th></tr>
+            <tr>
+              <th style="text-align:center;">No.</th>
+              <th>Foto</th>
+              <th>Tanggal</th>
+              <th>Waktu</th>
+              <th>Koordinat</th>
+              <th>Alamat</th>
+              <th>Status & Harga</th>
+              <th>Aksi</th>
+            </tr>
           </thead>
           <tbody id="reportBody"></tbody>
         </table>
@@ -229,12 +244,12 @@
     // PENGATURAN HARGA BANNER & WARNA PIN PETA (NH MALANG)
     // =========================================================
     const HARGA_STANDAR = 3800;
-    const HARGA_BESAR   = 35000; // Ubah angka ini jika tarif banner besar berbeda
+    const HARGA_BESAR   = 35000;
 
     const PIN_COLORS = {
       unverified: '#78716c', // Abu-abu (Belum diverifikasi)
-      standar:    '#f5970a', // Orange (Banner Standar)
-      besar:      '#02b1c4'  // Tosca (Banner Besar)
+      standar:    '#f59e0b', // Kuning/Emas (Banner Standar)
+      besar:      '#0284c7'  // Biru (Banner Besar)
     };
     // =========================================================
 
@@ -275,6 +290,75 @@
         return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1000`;
       }
       return url;
+    }
+
+    // =========================================================
+    // CACHE & ANTRIAN REVERSE GEOCODING ALAMAT
+    // =========================================================
+    const ADDR_CACHE_KEY = 'nh_banner_addr_cache_v1';
+    let addrCache = {};
+    try {
+      addrCache = JSON.parse(localStorage.getItem(ADDR_CACHE_KEY) || '{}');
+    } catch (e) { addrCache = {}; }
+
+    function saveAddrCache() {
+      try {
+        localStorage.setItem(ADDR_CACHE_KEY, JSON.stringify(addrCache));
+      } catch (e) { /* abaikan jika penyimpanan penuh */ }
+    }
+
+    function coordCacheKey(lat, lng) {
+      return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+    }
+
+    const geocodeQueue = [];
+    const queuedKeys = new Set();
+    let isGeocoding = false;
+
+    function enqueueAddressLookup(lat, lng) {
+      const key = coordCacheKey(lat, lng);
+      if (addrCache[key] || queuedKeys.has(key)) return;
+      queuedKeys.add(key);
+      geocodeQueue.push({ lat, lng, key });
+      processGeocodeQueue();
+    }
+
+    async function processGeocodeQueue() {
+      if (isGeocoding || !geocodeQueue.length) return;
+      isGeocoding = true;
+
+      while (geocodeQueue.length) {
+        const { lat, lng, key } = geocodeQueue.shift();
+        queuedKeys.delete(key);
+
+        let resolved = addrCache[key];
+        if (!resolved) {
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=id`);
+            const data = await res.json();
+            if (data && data.display_name) {
+              resolved = data.display_name
+                .replace(/,\s*Jawa Timur,\s*Jawa,\s*Indonesia$/i, '')
+                .replace(/,\s*Jawa,\s*Indonesia$/i, '')
+                .replace(/,\s*Indonesia$/i, '');
+              addrCache[key] = resolved;
+              saveAddrCache();
+            } else {
+              resolved = 'Alamat tidak ditemukan';
+            }
+          } catch (e) {
+            resolved = 'Gagal memuat alamat';
+          }
+          await new Promise(r => setTimeout(r, 1100));
+        }
+
+        document.querySelectorAll(`[data-coord-key="${key}"]`).forEach(cell => {
+          cell.classList.remove('addr-loading');
+          cell.textContent = resolved;
+        });
+      }
+
+      isGeocoding = false;
     }
 
     const photoModal = document.getElementById('photoModal');
@@ -332,7 +416,6 @@
       return d.toLocaleDateString('id-ID', { dateStyle: 'long' }) + ' · ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     }
 
-    // Isi popup pin: waktu laporan, kategori harga, + tombol popup foto ukuran penuh.
     function buildMapPopup(r) {
       const box = document.createElement('div');
       box.className = 'map-popup';
@@ -381,7 +464,6 @@
       }
     }
 
-    // Gulir ke peta, terbang ke titik laporan itu, lalu buka popup-nya.
     function focusOnMap(id) {
       const marker = markersById[id];
       if (!marker) return;
@@ -428,31 +510,56 @@
       tbody.innerHTML = '';
       if (!reports.length) { emptyState.style.display = 'block'; return; }
       emptyState.style.display = 'none';
-      reports.forEach(r => {
+
+      reports.forEach((r, index) => {
         const d = new Date(r.timestamp);
         const tr = document.createElement('tr');
         const nearby = !r.verified ? findNearbyVerified(r) : null;
         const isLarge = r.verified && Number(r.fee) > HARGA_STANDAR;
         const badgeClass = isLarge ? 'badge-verified-large' : 'badge-verified';
+        const dotColor = isLarge ? PIN_COLORS.besar : PIN_COLORS.standar;
         const sizeLabel = isLarge ? ' · Besar' : ' · Standar';
 
         tr.innerHTML = `
+          <td class="num-cell">${index + 1}</td>
           <td class="thumb"><img src="${toDriveImage(r.fotoUrl)}" referrerpolicy="no-referrer" alt="Foto banner, klik untuk ukuran penuh" loading="lazy" tabindex="0" role="button"></td>
           <td>${d.toLocaleDateString('id-ID')}</td>
           <td>${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
           <td class="coord-cell">${r.latitude && r.longitude ? Number(r.latitude).toFixed(5) + ', ' + Number(r.longitude).toFixed(5) : '—'}</td>
+          <td class="addr-cell"></td>
           <td>
-            ${r.verified ? `<span class="${badgeClass}">✓ Rp ${formatRupiah(r.fee)}${sizeLabel}</span>` : '<span class="badge-unverified">Belum diverifikasi</span>'}
+            ${r.verified
+              ? `<span class="${badgeClass}"><span class="badge-dot" style="background:${dotColor};"></span>✓ Rp ${formatRupiah(r.fee)}${sizeLabel}</span>`
+              : `<span class="badge-unverified"><span class="badge-dot" style="background:${PIN_COLORS.unverified};"></span>Belum diverifikasi</span>`}
             ${nearby ? '<div class="warn-nearby">⚠ Dekat laporan lain yang sudah diverifikasi (' + new Date(nearby.timestamp).toLocaleDateString('id-ID') + ')</div>' : ''}
           </td>
           <td class="actionCell"></td>
         `;
+
+        const addrCell = tr.querySelector('.addr-cell');
+        if (r.alamat) {
+          addrCell.textContent = r.alamat;
+        } else if (r.latitude && r.longitude) {
+          const key = coordCacheKey(r.latitude, r.longitude);
+          addrCell.setAttribute('data-coord-key', key);
+          if (addrCache[key]) {
+            addrCell.textContent = addrCache[key];
+          } else {
+            addrCell.classList.add('addr-loading');
+            addrCell.textContent = 'Memuat alamat…';
+            enqueueAddressLookup(r.latitude, r.longitude);
+          }
+        } else {
+          addrCell.textContent = '—';
+        }
+
         const caption = photoCaption(r);
         const thumbImg = tr.querySelector('.thumb img');
         thumbImg.addEventListener('click', () => openPhotoModal(r.fotoUrl, caption));
         thumbImg.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPhotoModal(r.fotoUrl, caption); }
         });
+
         if (r.latitude && r.longitude) {
           const mapBtn = document.createElement('button');
           mapBtn.type = 'button';
@@ -579,11 +686,13 @@
 
     document.getElementById('exportBtn').addEventListener('click', () => {
       const rows = getFiltered();
-      let csv = 'Tanggal,Waktu,Latitude,Longitude,URL Foto,Terverifikasi,Ukuran,Biaya\n';
-      rows.forEach(r => {
+      let csv = 'No,Tanggal,Waktu,Latitude,Longitude,Alamat,URL Foto,Terverifikasi,Ukuran,Biaya\n';
+      rows.forEach((r, idx) => {
         const d = new Date(r.timestamp);
         const ukuran = !r.verified ? '-' : (Number(r.fee) > HARGA_STANDAR ? 'Besar' : 'Standar');
-        csv += `${d.toLocaleDateString('id-ID')},${d.toLocaleTimeString('id-ID')},${r.latitude || ''},${r.longitude || ''},${r.fotoUrl},${r.verified ? 'Ya' : 'Tidak'},${ukuran},${r.fee || 0}\n`;
+        const key = (r.latitude && r.longitude) ? coordCacheKey(r.latitude, r.longitude) : '';
+        const alamat = (r.alamat || addrCache[key] || '').replace(/"/g, '""');
+        csv += `${idx + 1},${d.toLocaleDateString('id-ID')},${d.toLocaleTimeString('id-ID')},${r.latitude || ''},${r.longitude || ''},"${alamat}",${r.fotoUrl},${r.verified ? 'Ya' : 'Tidak'},${ukuran},${r.fee || 0}\n`;
       });
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
       const a = document.createElement('a');

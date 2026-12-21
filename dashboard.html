@@ -633,6 +633,7 @@
 
     function renderFilteredFee(filtered) {
       const total = filtered.reduce((sum, r) => sum + (Number(r.fee) || 0), 0);
+      document.getElementById('filteredCount').textContent = state.filteredReports.length.toLocaleString('id-ID');
       document.getElementById('filteredFeeAmount').textContent = 'Rp ' + formatRupiah(total);
     }
 
